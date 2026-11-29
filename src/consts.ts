@@ -1,6 +1,6 @@
 import type CardData from "./CardData.js";
 import type { CardTriggerType, Level } from "./CardData.js";
-import {type Event} from "./networking/Events.js";
+import type {Event} from "./networking/Events.js";
 
 //Shuffles the array in place and returns it
 export function shuffled<T>(array:Array<T>):Array<T>{

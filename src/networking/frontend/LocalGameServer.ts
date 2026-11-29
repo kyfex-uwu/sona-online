@@ -38,7 +38,7 @@ import {
 import {BeforeGameState, TurnState} from "../../GameStates.js";
 import {
     type AMBER_PICK,
-    type LUPINE_DRAW_S2C,
+    // type LUPINE_DRAW_S2C,
     type BROWNIE_DRAW, type BROY_WEASLA_INCREASE,
     CardActionOptions,
     type CLOUD_CAT_PICK, type COWGIRL_COYOTE_INCREASE,
@@ -52,8 +52,8 @@ import {localWaiter} from "./LocalServer.js";
 import {setScene} from "../../index.js";
 import {GameScene} from "../../client/scenes/GameScene.js";
 import SuperficialVisualCard from "../../client/SuperficialVisualCard.js";
-import type {Level} from "../../CardData.js";
-import {amberPick, brownieDraw, furmakerPick, lupineDraw, worickRescue, yashiReorder} from "./LocalCardActions.js";
+import {CardTriggerType, type Level} from "../../CardData.js";
+import {amberPick, brownieDraw, furmakerPick, worickRescue, yashiReorder} from "./LocalCardActions.js";
 
 function clarifyCard(id:number, cardDataName?:string){
     const visualCard = game.elements.find(e=>VisualCard.getExactVisualCard(e)?.logicalCard.id === id) as VisualCard;
@@ -179,6 +179,7 @@ function gameReceiveFromServerVisible(event:GameEvent<any>){
         card.removeFromHolder();
         (sideTernary(event.data.side, game.fieldsA, game.fieldsB)[event.data.position-1] as FieldMagnet)
             .addCard(card);
+        card.logicalCard.callAction(CardTriggerType.PLACED, {self:card.logicalCard, game:game.getGame()});
         if(!(game.state.getNonVisState() instanceof BeforeGameState)) card.flipFaceup();
         else card.flipFacedown();
         if(!(event.data.forFree ?? false)){
@@ -229,23 +230,23 @@ function gameReceiveFromServerVisible(event:GameEvent<any>){
         }
     }else if(event instanceof CardAction){
         switch(event.data.actionName){
-            case CardActionOptions.LUPINE_DRAW:{
-                lupineDraw(other(game.getMySide()), game);
-            }break;
+            // case CardActionOptions. :{
+            //     lupineDraw(other(game.getMySide()), game);
+            // }break;
             case CardActionOptions.BROWNIE_DRAW: {
-                brownieDraw((event as CardAction<BROWNIE_DRAW>).data.cardData, game);
+                brownieDraw((event as CardAction<BROWNIE_DRAW>).data.cardData);
             }break;
             case CardActionOptions.AMBER_PICK:{
-                amberPick((event as CardAction<AMBER_PICK>).data.cardData, other(game.getMySide()), game);
+                amberPick((event as CardAction<AMBER_PICK>).data.cardData, other(game.getMySide()));
             }break;
             case CardActionOptions.WORICK_RESCUE:{
-                worickRescue((event as CardAction<WORICK_RESCUE>).data.cardData, other(game.getMySide()), game);
+                worickRescue((event as CardAction<WORICK_RESCUE>).data.cardData, other(game.getMySide()));
             }break;
             case CardActionOptions.FURMAKER_PICK:{
-                furmakerPick((event as CardAction<FURMAKER_PICK>).data.cardData, other(game.getMySide()), game);
+                furmakerPick((event as CardAction<FURMAKER_PICK>).data.cardData, other(game.getMySide()));
             }break;
             case CardActionOptions.YASHI_REORDER:{
-                yashiReorder((event as CardAction<YASHI_REORDER>).data.cardData, other(game.getMySide()), game);
+                yashiReorder((event as CardAction<YASHI_REORDER>).data.cardData, other(game.getMySide()));
             }break;
             case CardActionOptions.CLOUD_CAT_PICK:{
                 game.getGame().getMiscData(GameMiscDataStrings.CLOUD_CAT_DISABLED)![game.getMySide()] =

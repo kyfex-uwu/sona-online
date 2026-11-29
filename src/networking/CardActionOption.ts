@@ -1,5 +1,5 @@
 import {enumValues, Side, Stat, verifyNoDuplicateStrVals} from "../consts.js";
-import {type CardPos} from "../Card.js";
+import type {CardPos} from "../Card.js";
 import type {Level} from "../CardData.js";
 import type {dataShape} from "./SerializableShapeConsts.js";
 import {validateShape} from "./backend/EventInflator.js";
@@ -8,7 +8,7 @@ export type K9_ALPHA={ canineFields: [boolean, boolean, boolean], attack:1|2|3, 
 export type BROWNIE_DRAW=number;//id
 export type GREMLIN_SCARE=1|2|3|"pass";
 export type AMBER_PICK="keep_1"|"keep_2"
-export type LUPINE_DRAW_S2C = Side;
+// export type LUPINE_DRAW_S2C = Side;
 export type YASHI_REORDER=[number?, number?, number?];//id
 export type WORICK_RESCUE=number;//id
 export type FURMAKER_PICK=number;//id
@@ -33,7 +33,7 @@ export const CardActionOptions = {
     BROWNIE_DRAW: "og-005_draw" as CardActionOption<BROWNIE_DRAW>,
     GREMLIN_SCARE: "og-009_scare" as CardActionOption<GREMLIN_SCARE>,
     AMBER_PICK: "og-018_pick" as CardActionOption<AMBER_PICK>,
-    LUPINE_DRAW: "og-025_lupine_draw" as CardActionOption<LUPINE_DRAW_S2C>,
+    // LUPINE_DRAW: "og-025_lupine_draw" as CardActionOption<LUPINE_DRAW_S2C>,
     YASHI_REORDER: "og-027_reorder" as CardActionOption<YASHI_REORDER>,
     WORICK_RESCUE: "og-038_rescue" as CardActionOption<WORICK_RESCUE>,
     FURMAKER_PICK: "og-041_pick" as CardActionOption<FURMAKER_PICK>,
@@ -66,7 +66,7 @@ export const CardActionOptionValidator: { [k in keyof typeof CardActionOptions]:
     BROWNIE_DRAW: "number",
     GREMLIN_SCARE: [1,2,3,"pass"],
     AMBER_PICK: ["keep_1","keep_2"],
-    LUPINE_DRAW: enumValues(Side),
+    // LUPINE_DRAW: enumValues(Side),
     YASHI_REORDER: "arraynumber",
     WORICK_RESCUE: "number",
     FURMAKER_PICK: "number",

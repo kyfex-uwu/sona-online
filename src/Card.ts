@@ -1,4 +1,4 @@
-import {type GameElement} from "./GameElement.js";
+import type {GameElement} from "./GameElement.js";
 import CardData, {CardTriggerType, type ScareResultStruct} from "./CardData.js";
 import {Side, Stat, statTernary, verifyNoDuplicateStrVals} from "./consts.js";
 import Game, {GameMiscDataStrings} from "./Game.js";
@@ -7,9 +7,6 @@ import type {C2SScareAction} from "./networking/Events.js";
 
 export function getVictim(stat:Stat){
     return statTernary(stat, Stat.YELLOW, Stat.RED, Stat.BLUE);
-}
-export function getAttacker(stat:Stat){
-    return statTernary(stat, Stat.BLUE, Stat.YELLOW, Stat.RED);
 }
 export type CardPos = [1|2|3,Side];
 

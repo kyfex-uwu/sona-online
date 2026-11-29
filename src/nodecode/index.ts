@@ -1,13 +1,19 @@
-import type Card from "../Card.js";
+import Card, {getVictim} from "../Card.js";
+import type Game from "../Game.js";
+import {Side, Stat, statTernary} from "../consts.js";
+import {TurnState} from "../GameStates.js";
 
 function o<T>(v:T){return v}
 
-type ValTypeSingle = "number"|"boolean"|"card"|"unknown";
+type ValTypeSingle = `unknown${"a"|"b"|'c'|'d'|'e'|'f'|'g'|'h'}`|"number"|"boolean"|"card"|"string"|"side"|"stat";
 type ValTypeSingleActual<T extends ValTypeSingle> =
     T extends "number" ? number :
-        T extends "boolean" ? boolean :
-            T extends "card" ? Card :
-                never;
+    T extends "boolean" ? boolean :
+    T extends "card" ? Card :
+    T extends "string" ? string :
+    T extends "side" ? Side :
+    T extends "stat" ? Stat :
+    never;
 type ValType = `${ValTypeSingle}${"?"|""}${"[]"|""}`
 type Typeof<T extends ValType> = T extends ValType ? (
     T extends `${any}?${any}` ? (
@@ -44,18 +50,43 @@ type Typeof<T extends ValType> = T extends ValType ? (
 type Connection<T extends ValType, K extends string=string> =
     {node:CodeNode<any, {[k2 in K]:T}>, outKey:K}
 
+enum CodeNodeCommand{
+    VALUE,
+    CAST,
+    TERNARY,
+    NOT,
+    MATH,
+    COMPARE,
+    LOGIC,
+    RANDOM,
+    TRANSFORMATION_START,
+    TRANSFORMATION_END_MAP,
+    TRANSFORMATION_END_FILTER,
+    SORT_START,
+    SORT_END,
+    ARRAY_LENGTH,
+    ARRAY_GET,
+    CPU_CARDS,
+    PLAYER_HAND,
+    ACTIONS_LEFT,
+    CARD_STAT,
+    IS_UNDEFINED,
+}
 class CodeNode<Inputs extends {[k:string]:ValType}={[k:string]:ValType}, Outputs extends {[k:string]:ValType}={[k:string]:ValType}>{
     public readonly inputs: {[k in keyof Inputs]:{type:Inputs[k], connection:undefined|Connection<Inputs[k]>}};
     public readonly outputs;
     private readonly callFunc;
     public nElement?:CodeNodeHolder;
-    constructor(inputs:Inputs,outputs:Outputs, callFunc:(inputs:{[k in keyof Inputs]: (optRunId?:number)=>Typeof<Inputs[k]>}, runId:number)=>
+    private serializationData: [CodeNodeCommand, string[]];
+    constructor(serializationData:[CodeNodeCommand, string[]], inputs:Inputs,outputs:Outputs, callFunc:(inputs:{[k in keyof Inputs]: (optRunId?:number)=>Typeof<Inputs[k]>}, runId:number)=>
         {[k in keyof Outputs]: Typeof<Outputs[k]>}){
         this.inputs = ({} as unknown as undefined)!;
         for(const key in inputs)
             this.inputs[key] = {type:inputs[key], connection:undefined};
         this.outputs=outputs;
         this.callFunc=callFunc;
+
+        this.serializationData=serializationData;
     }
     call(runId=Math.random()){
         const param:{[k in keyof Inputs]: (optRunId?:number)=>Typeof<Inputs[k]>} = ({} as unknown as undefined)!;
@@ -79,29 +110,38 @@ class CodeNode<Inputs extends {[k:string]:ValType}={[k:string]:ValType}, Outputs
 }
 
 const nodes = {
-    value:<T extends ValType>(type:T, value:Typeof<T>)=>new CodeNode({},{value:type},()=>o({value})),
+    value:<T extends ValType>(type:T, value:Typeof<T>)=>new CodeNode([CodeNodeCommand.VALUE,[JSON.stringify(value)]],
+        {},{value:type},()=>o({value})),
     cast:<Old extends ValType, New extends ValType>(oldType:Old, newType:New)=>
-        new CodeNode({value:oldType}, {result:newType}, ({value})=>o({result:value() as unknown as Typeof<New>})),
+        new CodeNode([CodeNodeCommand.CAST,[]],{value:oldType}, {result:newType},
+            ({value})=>o({result:value() as unknown as Typeof<New>})),
+    isUndefined:<T extends `${ValTypeSingle}?`>(type:T)=>new CodeNode([CodeNodeCommand.IS_UNDEFINED, []],
+        {value:type}, {isUndefined:"boolean"}, ({value})=>o({isUndefined:value() === undefined})),
 
-    ternary:(type:ValType)=>new CodeNode({trueValue:type, falseValue:type, boolean:"boolean"}, {result:type},
+    ternary:(type:ValType)=>new CodeNode([CodeNodeCommand.TERNARY, []],
+        {trueValue:type, falseValue:type, boolean:"boolean"}, {result:type},
         ({trueValue,falseValue,boolean})=>o({result:boolean()?trueValue():falseValue()})),
-    not:()=>new CodeNode({value:"boolean"},{result:"boolean"},({value})=>o({result:!value()})),
+    not:()=>new CodeNode([CodeNodeCommand.NOT,[]],
+        {value:"boolean"},{result:"boolean"},({value})=>o({result:!value()})),
 
-    math:(type:"add"|"subtract"|"multiply"|"divide")=>new CodeNode({a:"number",b:"number"},{result:"number"},
+    math:(type:"add"|"subtract"|"multiply"|"divide")=>new CodeNode(
+        [CodeNodeCommand.MATH, [type]], {a:"number",b:"number"},{result:"number"},
         ({
             add:({a,b})=>o({result:a()+b()}),
             subtract:({a,b})=>o({result:a()-b()}),
             multiply:({a,b})=>o({result:a()*b()}),
             divide:({a,b})=>o({result:a()/b()}),
         } satisfies {[k in typeof type]:(data:{a:()=>number, b:()=>number})=>{result:number}})[type]),
-    compare:(type:"greater"|"less"|"greaterE"|"lessE")=>new CodeNode({a:"number",b:"number"},{result:"boolean"},
+    compare:(type:"greater"|"less"|"greaterE"|"lessE")=>new CodeNode(
+        [CodeNodeCommand.COMPARE, [type]], {a:"number",b:"number"},{result:"boolean"},
         ({
             greater:({a,b})=>o({result:a()>b()}),
             less:({a,b})=>o({result:a()<b()}),
             greaterE:({a,b})=>o({result:a()>=b()}),
             lessE:({a,b})=>o({result:a()<=b()}),
         } satisfies {[k in typeof type]:(data:{a:()=>number, b:()=>number})=>{result:boolean}})[type]),
-    logic:(type:"and"|"or"|"xor")=>new CodeNode({a:"boolean",b:"boolean"},{result:"boolean"},
+    logic:(type:"and"|"or"|"xor")=>new CodeNode(
+        [CodeNodeCommand.LOGIC, [type]], {a:"boolean",b:"boolean"},{result:"boolean"},
         ({
             and:({a,b})=>o({result:a()&&b()}),
             or:({a,b})=>o({result:a()||b()}),
@@ -111,7 +151,7 @@ const nodes = {
     random:()=>{
         let currentId=0;
         let currentRand=0;
-        return new CodeNode({min:"number",max:"number",step:"number"},{result:"number"},
+        return new CodeNode([CodeNodeCommand.RANDOM, []], {min:"number",max:"number",step:"number"},{result:"number"},
             ({min,max,step}, runId)=>{
                 if(currentId!==runId){
                     currentId=runId;
@@ -122,10 +162,11 @@ const nodes = {
             });
     },
 
-    transformationStart:<T extends `${ValTypeSingle}${"?"|""}`>(type:T, itemGetter:()=>Typeof<T>)=>
-        new CodeNode({},{item:type},()=>o({item:itemGetter()})),
-    transformationEndMap:<Tf extends `${ValTypeSingle}${"?"|""}`, Og extends `${ValTypeSingle}${"?"|""}`>(origType:Og, tfType:Tf, setItem:(item:Typeof<Og>)=>void)=>
-        new CodeNode({value:tfType, list:`${origType}[]`},{mappedList:`${tfType}[]`},({value, list})=>{
+    transformationStart:<T extends `${ValTypeSingle}${"?"|""}`>(type:T, itemGetter:()=>Typeof<T>, id:string)=>
+        new CodeNode([CodeNodeCommand.TRANSFORMATION_START, [id]], {},{item:type},()=>o({item:itemGetter()})),
+    transformationEndMap:<Tf extends `${ValTypeSingle}${"?"|""}`, Og extends `${ValTypeSingle}${"?"|""}`>(origType:Og, tfType:Tf, setItem:(item:Typeof<Og>)=>void, id:string)=>
+        new CodeNode([CodeNodeCommand.TRANSFORMATION_END_MAP, [id]],
+            {value:tfType, list:`${origType}[]`},{mappedList:`${tfType}[]`},({value, list})=>{
             const toReturn = new Array<Typeof<Tf>>();
             for(const val of list()){
                 setItem(val as Typeof<Og>);
@@ -133,8 +174,9 @@ const nodes = {
             }
             return {mappedList:toReturn as unknown as Typeof<`${Tf}[]`>};
         }),
-    transformationEndFilter:<T extends `${ValTypeSingle}${"?"|""}`>(origType:T, setItem:(item:Typeof<T>)=>void)=>
-        new CodeNode({value:"boolean", list:`${origType}[]`},{filteredList:`${origType}[]`},({value, list})=>{
+    transformationEndFilter:<T extends `${ValTypeSingle}${"?"|""}`>(origType:T, setItem:(item:Typeof<T>)=>void, id:string)=>
+        new CodeNode([CodeNodeCommand.TRANSFORMATION_END_FILTER, [id]],
+            {value:"boolean", list:`${origType}[]`},{filteredList:`${origType}[]`},({value, list})=>{
             const toReturn = new Array<Typeof<T>>();
             for(const val of list()){
                 setItem(val as Typeof<T>);
@@ -143,10 +185,11 @@ const nodes = {
             return {filteredList:toReturn as unknown as Typeof<`${T}[]`>};
         }),
 
-    sortStart:<T extends `${ValTypeSingle}${"?"|""}`>(type:T, itemGetter:()=>{a:Typeof<T>,b:Typeof<T>})=>
-        new CodeNode({},{a:type, b:type}, ()=>itemGetter()),
-    sortEnd:<T extends `${ValTypeSingle}${"?"|""}`>(origType:T, setItem:(a:Typeof<T>,b:Typeof<T>)=>void)=>
-        new CodeNode({value:"number", list:`${origType}[]`},{sortedList:`${origType}[]`},({value, list})=>{
+    sortStart:<T extends `${ValTypeSingle}${"?"|""}`>(type:T, itemGetter:()=>{a:Typeof<T>,b:Typeof<T>}, id:string)=>
+        new CodeNode([CodeNodeCommand.SORT_START, [id]], {},{a:type, b:type}, ()=>itemGetter()),
+    sortEnd:<T extends `${ValTypeSingle}${"?"|""}`>(origType:T, setItem:(a:Typeof<T>,b:Typeof<T>)=>void, id:string)=>
+        new CodeNode([CodeNodeCommand.SORT_END, [id]],
+            {value:"number", list:`${origType}[]`},{sortedList:`${origType}[]`},({value, list})=>{
             return {sortedList:list().toSorted((a,b)=>{
                     setItem(a as Typeof<T>, b as Typeof<T>);
                     return value(Math.random());
@@ -154,45 +197,57 @@ const nodes = {
         }),
 
     arrayLength:<T extends `${ValTypeSingle}${"?"|""}`>(type:T)=>
-        new CodeNode({list:`${type}[]`},{length:"number"},({list})=>o({length:list().length})),
+        new CodeNode([CodeNodeCommand.ARRAY_LENGTH,[]],
+            {list:`${type}[]`},{length:"number"},({list})=>o({length:list().length})),
+    arrayGet:<T extends `${ValTypeSingle}${"?"|""}`>(type:T)=>
+        new CodeNode([CodeNodeCommand.ARRAY_GET,[]],
+            {list:`${type}[]`, index:"number"}, {value:type}, ({list, index})=> {
+            let i = index();
+            const l=list() as Array<Typeof<T>>;
+            if(i<0) i=(l.length-(-i%l.length))%l.length;
+            return { value: l[i] as Typeof<T> };
+        }),
+
+    actionsLeft:(game:Game)=>new CodeNode([CodeNodeCommand.ACTIONS_LEFT,[]],
+        {side:"side"},{actionsLeft:"number"},({side})=>
+            o({actionsLeft:game.state instanceof TurnState ? (game.state.turn === side() ? game.state.actionsLeft : 0) : 0})),
+    cpuCards:(which:"hand"|"deck"|"runaway", game:Game)=>new CodeNode(
+        [CodeNodeCommand.CPU_CARDS, [which]],{}, {cards:"card[]"},
+        ({
+            hand:()=>o({cards:game.handB}),
+            deck:()=>o({cards:game.deckB}),
+            runaway:()=>o({cards:game.runawayB}),
+        } satisfies {[k in typeof which]:()=>{cards:Card[]}})[which]),
+    playerHand:(game:Game)=>new CodeNode([CodeNodeCommand.PLAYER_HAND, []],
+        {}, {cards:"card[]"}, ()=>o({cards:game.handA})),
+    cardStat:(game:Game)=>new CodeNode([CodeNodeCommand.CARD_STAT, []],
+        {card:"card", stat:"stat"}, {value:"number?"}, ({card,stat})=>o({value:card().stat(stat())})),
 };
+let arrayDoerID=0;
 function createFilter<T extends `${ValTypeSingle}${"?"|""}`>(type:T){
     let ref:Typeof<T>;
+    const newId=arrayDoerID++;
     return {
-        start:nodes.transformationStart(type,() => ref),
-        end:nodes.transformationEndFilter(type, (v:Typeof<T>) => { ref=v; })
+        start:nodes.transformationStart(type,() => ref, newId.toString(36)),
+        end:nodes.transformationEndFilter(type, (v:Typeof<T>) => { ref=v; }, newId.toString(36))
     };
 }
 function createMap<Og extends `${ValTypeSingle}${"?"|""}`, Tf extends `${ValTypeSingle}${"?"|""}`>(type:Og, mappedType:Tf){
     let ref:Typeof<Og>;
+    const newId=arrayDoerID++;
     return {
-        start:nodes.transformationStart(type,() => ref),
-        end:nodes.transformationEndMap(type, mappedType, (v:Typeof<Og>) => { ref=v; })
+        start:nodes.transformationStart(type,() => ref, newId.toString(36)),
+        end:nodes.transformationEndMap(type, mappedType, (v:Typeof<Og>) => { ref=v; }, newId.toString(36))
     };
 }
 function createSort<T extends `${ValTypeSingle}${"?"|""}`>(type:T){
     let ref:{a:Typeof<T>, b:Typeof<T>};
+    const newId=arrayDoerID++;
     return {
-        start:nodes.sortStart(type,() => ref),
-        end:nodes.sortEnd(type, (a:Typeof<T>, b:Typeof<T>) => { ref={a,b}; })
+        start:nodes.sortStart(type,() => ref, newId.toString(36)),
+        end:nodes.sortEnd(type, (a:Typeof<T>, b:Typeof<T>) => { ref={a,b}; }, newId.toString(36))
     };
 }
-
-// const {start:tfStart, end:tfEnd} = createSort("number");
-// const supplierNumberArray = nodes.value("number[]",[4,8,23,5,5,8,6,4]);
-// const add = nodes.math("subtract")
-//     .connect(tfStart, "a", "a")
-//     .connect(tfStart, "b", "b");
-// tfEnd.connect(add, "result", "value")
-//     .connect(supplierNumberArray, "value", "list");
-// console.log(tfEnd.call().sortedList);
-
-// const supplier1 = nodes.value("number",1);
-// const supplier2 = nodes.value("number",2);
-// const add2 = nodes.math("add")
-//     .connect(supplier1, "value", "a")
-//     .connect(supplier2, "value", "b");
-// console.log(add2.call().result);
 
 const canvas:HTMLCanvasElement = document.getElementById("canvas") as HTMLCanvasElement;
 function changeSize(){
@@ -244,17 +299,18 @@ abstract class NElement{
     public x;
     public y;
     public parentEl:NElement|undefined=undefined;
-    public children:Set<NElement> = new Set();
+    public children:Array<NElement> = [];
+    public z=0;
     constructor(x:number,y:number){
         this.x=x;
         this.y=y;
     }
 
     render(){
-        for(const child of this.children){
+        for(let i=this.children.length-1;i>=0;i--){
             ctx.save();
-            ctx.translate(child.x, child.y);
-            child.render();
+            ctx.translate(this.children[i]!.x, this.children[i]!.y);
+            this.children[i]!.render();
             ctx.restore();
         }
     }
@@ -284,9 +340,10 @@ abstract class NElement{
     }
 
     parent(parent:NElement|undefined){
-        this.parentEl?.children.delete(this);
+        this.parentEl?.children.splice(this.parentEl?.children.indexOf(this) ?? Infinity, 1);
         this.parentEl=parent;
-        parent?.children.add(this);
+        parent?.children.push(this);
+        parent?.children.sort((a,b)=>b.z-a.z);
     }
     context(){
         for(const child of this.children){
@@ -312,20 +369,31 @@ function distTo(x1:number,y1:number,x2:number,y2:number){
 
 let codeNodeHolders:CodeNodeHolder[] = [];
 const typeColors:{[k in ValTypeSingle]:string}={
-    number:"#1491FF",
-    boolean:"#72FF14",
-    card:"#FF1467",
-    unknown:"#555",
+    unknowna:"#767578",
+    unknownb:"#767578",
+    unknownc:"#767578",
+    unknownd:"#767578",
+    unknowne:"#767578",
+    unknownf:"#767578",
+    unknowng:"#767578",
+    unknownh:"#767578",
+    number:"#ff3714",
+    boolean:"#1482ff",
+    card:"#ffcc26",
+    string:"#00ff15",
+    side:"#f1855f",
+    stat:"#29cda5",
 };
 class CodeNodeHolder extends NElement{
-    public node;
+    public node:CodeNode=undefined!;
+    private readonly nodeCreator:(data:{[k in ('a'|'b'|'c'|'d'|'e'|'f'|'g'|'h')]:ValType})=>CodeNode;
     private name: string;
     private dragging: [number,number]|false=false;
     private connectData: ["input"|"output",string]|undefined;
-    constructor(x:number, y:number, node:CodeNode, name:string){
+    constructor(x:number, y:number, node:(data:{[k in ('a'|'b'|'c'|'d'|'e'|'f'|'g'|'h')]:ValType})=>CodeNode, name:string){
         super(x,y);
-        this.node=node;
-        this.node.nElement=this;
+        this.nodeCreator=node;
+        this.defineNode({});
         this.name=name;
         codeNodeHolders.push(this);
     }
@@ -336,10 +404,11 @@ class CodeNodeHolder extends NElement{
         }
 
         const height = this.getHeight();
+        const width=this.getWidth();
         ctx.lineCap="round";
         ctx.beginPath();
         ctx.roundRect(0,0,
-            100,height,
+            width,height,
             8);
         ctx.fillStyle="#ddd";
         ctx.shadowBlur=15*camera.scale;
@@ -349,12 +418,12 @@ class CodeNodeHolder extends NElement{
         ctx.fillStyle="#bbb";
         ctx.shadowBlur=0;
         ctx.beginPath();
-        ctx.roundRect(0,0,100,25,[8,8,0,0]);
+        ctx.roundRect(0,0,width,25,[8,8,0,0]);
         ctx.fill();
 
         ctx.beginPath();
         ctx.roundRect(0,0,
-            100,height,
+            width,height,
             8);
         ctx.strokeStyle="#666";
         ctx.lineWidth=1;
@@ -363,7 +432,7 @@ class CodeNodeHolder extends NElement{
         ctx.fillStyle="#666";
         ctx.textAlign="center";
         ctx.font="18px sans-serif";
-        ctx.fillText(this.name, 50,20);
+        ctx.fillText(this.name, width/2,20);
 
         let y=40;
         ctx.font="15px sans-serif";
@@ -385,7 +454,7 @@ class CodeNodeHolder extends NElement{
                     ctx.beginPath();
                     ctx.strokeStyle=typeColors[this.node.inputs[input]!.type.replaceAll(/[\[\]\?]/g,"") as ValTypeSingle]!;
                     ctx.moveTo(0,y);
-                    ctx.lineTo(port.connection.node.nElement!.x-this.x+100,
+                    ctx.lineTo(port.connection.node.nElement!.x-this.x+port.connection.node.nElement!.getWidth(),
                         port.connection.node.nElement!.y+otherHeight-this.y);
                     ctx.stroke();
                 }
@@ -397,11 +466,11 @@ class CodeNodeHolder extends NElement{
         ctx.textAlign="right";
         for(const output in this.node.outputs){
             ctx.beginPath();
-            ctx.ellipse(100,y,5,5, 0, 0, 7);
+            ctx.ellipse(width,y,5,5, 0, 0, 7);
             ctx.fillStyle=typeColors[this.node.outputs[output]!.replaceAll(/[\[\]\?]/g,"") as ValTypeSingle]!;
             ctx.fill();
             ctx.fillStyle="#666";
-            ctx.fillText(camelToReadable(output), 90, y);
+            ctx.fillText(camelToReadable(output), width-10, y);
             y+=20;
         }
 
@@ -417,7 +486,7 @@ class CodeNodeHolder extends NElement{
             if(this.connectData[0] === "input"){
                 ctx.lineTo(0, this.inputPort(this.connectData[1])??0);
             }else{
-                ctx.lineTo(100, this.outputPort(this.connectData[1])??0);
+                ctx.lineTo(width, this.outputPort(this.connectData[1])??0);
             }
             ctx.stroke();
         }
@@ -425,7 +494,8 @@ class CodeNodeHolder extends NElement{
         super.render();
     }
     cursor(x:number, y:number){
-        if(x>0 && x<100 && y>0 && y < 25) return "grab";
+        const width = this.getWidth();
+        if(x>0 && x<width && y>0 && y < 25) return "grab";
 
         let yH=40;
         for(const input in this.node.inputs){
@@ -435,14 +505,15 @@ class CodeNodeHolder extends NElement{
         }
         yH=40;
         for(const output in this.node.outputs){
-            if(distTo(x, y, 100, yH)<5) return "crosshair";
+            if(distTo(x, y, width, yH)<5) return "crosshair";
             yH+=20;
         }
 
         return;
     }
     mouseDown(x:number, y:number){
-        if(x>0 && x<100 && y>0 && y < 25) {
+        const width = this.getWidth();
+        if(x>0 && x<width && y>0 && y < 25) {
             this.dragging=[x,y];
             return true;
         }
@@ -456,7 +527,7 @@ class CodeNodeHolder extends NElement{
         }
         yH=40;
         for(const output in this.node.outputs){
-            if(distTo(x, y, 100, yH)<5) {
+            if(distTo(x, y, width, yH)<5) {
                 this.connectData=["output", output];
                 return true;
             }
@@ -468,15 +539,28 @@ class CodeNodeHolder extends NElement{
         const port = this.getNearestPort();
         if(port){
             if(this.connectData![0]==="input"){
-                this.node.connect(port[0], port[1], this.connectData![1]);
+                this.node.connect(port[0].node, port[1], this.connectData![1]);
+                this.connected(this.connectData![1], "input");
+                port[0].connected(port[1], "output");
             }else{
-                port[0].connect(this.node, this.connectData![1], port[1]);
+                port[0].node.connect(this.node, this.connectData![1], port[1]);
+                this.connected(this.connectData![1], "output");
+                port[0].connected(port[1], "input");
             }
         }
 
         this.dragging=false;
         this.connectData=undefined;
         return false;
+    }
+    connected(key:string, type:"input"|"output"){
+        if(type==="input"){
+            if(this.node.inputs[key]?.type.slice(0,"unknown".length) === "unknown"){
+                // this.
+            }
+        }else{
+
+        }
     }
 
     inputPort(name:string){
@@ -496,40 +580,181 @@ class CodeNodeHolder extends NElement{
     getHeight(){
         return 40+Math.max(Object.keys(this.node.inputs).length, Object.keys(this.node.outputs).length)*20;
     }
-    getNearestPort():[CodeNode,string, [number,number]]|undefined{
+    getWidth(){
+        ctx.save();
+        ctx.font="15px sans-serif";
+        const toReturn = Object.keys(this.node.inputs).map(v=>ctx.measureText(v).width)
+            .reduce((a,c)=>Math.max(a,c),0) +
+            Object.keys(this.node.outputs).map(v=>ctx.measureText(v).width)
+                .reduce((a,c)=>Math.max(a,c),0);
+        ctx.font="18px sans-serif";
+        const titleWidth = ctx.measureText(this.name).width;
+        ctx.restore();
+        return Math.max(toReturn + 40, titleWidth+40);
+    }
+    getNearestPort():[CodeNodeHolder,string, [number,number]]|undefined{
         if(!this.connectData) return undefined;
         for(const holder of codeNodeHolders){
             if(holder === this) continue;
 
-            if(!(mouse.x>holder.x-10 && mouse.x<holder.x+110&&mouse.y>holder.y-10&&mouse.y<holder.y+holder.getHeight()+10))
+            const holderWidth = holder.getWidth();
+            if(!(mouse.x>holder.x-10 && mouse.x<holder.x+holderWidth+10&&mouse.y>holder.y-10&&mouse.y<holder.y+holder.getHeight()+10))
                 continue;
 
             if(this.connectData[0] === "input"){
                 for(const output in holder.node.outputs){
-                    if(distTo(mouse.x, mouse.y, holder.x+100, holder.y+holder.outputPort(output)!)<8){
-                        return [holder.node, output, [holder.x-this.x+100, holder.y-this.y+holder.outputPort(output)!]];
+                    if(holder.node.outputs[output] === this.node.inputs[this.connectData[1]]!.type &&
+                            distTo(mouse.x, mouse.y, holder.x+holderWidth, holder.y+holder.outputPort(output)!)<8){
+                        return [holder, output, [holder.x-this.x+holderWidth, holder.y-this.y+holder.outputPort(output)!]];
                     }
                 }
             }else{
                 for(const input in holder.node.inputs){
-                    if(distTo(mouse.x, mouse.y, holder.x, holder.y+holder.inputPort(input)!)<8){
-                        return [holder.node, input, [holder.x-this.x, holder.y-this.y+holder.inputPort(input)!]];
+                    if((holder.node.inputs[input]!.type === this.node.outputs[this.connectData[1]]! ||
+                        holder.node.inputs[input]!.type.slice(0,"unknown".length) === "unknown") &&
+                            distTo(mouse.x, mouse.y, holder.x, holder.y+holder.inputPort(input)!)<8){
+                        return [holder, input, [holder.x-this.x, holder.y-this.y+holder.inputPort(input)!]];
                     }
                 }
             }
         }
     }
 
-    // switchNode(newNode:CodeNode){
-    //     for(const input in this.node.inputs){
-    //         if(this.node.inputs[input].connection === undefined) continue;
-    //         if(newNode.inputs[input].type !== this.node.inputs[input].type) return false;
-    //     }
-    //
-    //     return true;
-    // }
+    defineNode(data:{[k in ('a'|'b'|'c'|'d'|'e'|'f'|'g'|'h')]:ValType}){
+        if(this.node!==undefined){
+            //todo
+        }
+        const newNode = this.nodeCreator(data);
+
+        for(const input in this.node.inputs){
+            if(this.node.inputs[input]?.connection === undefined) continue;
+            if(newNode.inputs[input]?.type !== this.node.inputs[input].type) return false;
+        }
+
+        this.node.nElement=this;
+        return true;
+    }
 }
 
+type contextMenuShape = (({text:string}&({onClick:()=>void}|{onClick:contextMenuShape, open?:boolean}))|"line")[]
+const contextMenu = new (class extends NElement{
+    private isOpen:contextMenuShape|false=false;
+    private opened=false;
+    constructor(x:number, y:number) {
+        super(x, y);
+        this.z=100;
+    }
+    open(options:contextMenuShape){
+        this.isOpen=options;
+        this.x=mouse.x;
+        this.y=mouse.y;
+        this.opened=true;
+    }
+    close(){
+        this.isOpen=false;
+    }
+    render() {
+        if(!this.isOpen) return;
+        ctx.fillStyle="#fff";
+        ctx.lineWidth=2;
+        ctx.strokeStyle="#000";
+        ctx.beginPath();
+        const dims = this.dims()!;
+        ctx.roundRect(0,0,dims.width, dims.height,8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle="#000";
+        let y=0;
+        ctx.font="16px sans-serif";
+        ctx.textBaseline="top";
+        for(const line of this.isOpen){
+            if(line==="line"){
+                ctx.fillRect(8,y+3,dims.width-16,2);
+                y+=8;
+            }else{
+                if(mouse.x>this.x&&mouse.y>this.y+y&&mouse.x<this.x+dims.width&&mouse.y<this.y+y+28){
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.fillStyle="#0002";
+                    ctx.roundRect(0,y,dims.width,28,
+                        line===this.isOpen[0] ? [8,8,0,0] :
+                        line===this.isOpen.at(-1) ? [0,0,8,8] :
+                        [0,0,0,0]);
+                    ctx.fill();
+                    ctx.restore();
+                }
+                ctx.fillText(line.text, 8, y+7);
+                y+=28;
+            }
+        }
+
+        super.render();
+    }
+    private dims(){
+        if(this.isOpen===false) return;
+        ctx.save();
+        let width=0;
+        let height=0;
+        ctx.font="16px sans-serif";
+        for(const line of this.isOpen){
+            if(line === "line"){
+                height+=8;
+            }else{
+                const metrics = ctx.measureText(line.text);
+                width=Math.max(width,metrics.width);
+                height+=28;
+            }
+        }
+        ctx.restore();
+        return {width:width+16, height};
+    }
+    private isIn(x:number,y:number){
+        if(this.isOpen===false) return false;
+        const dims=this.dims()!;
+        return (x>0&&x<dims.width&&y>0&&y<dims.height);
+    }
+    mouseDown(x: number, y: number): boolean {
+        if(this.isIn(x,y)){
+            return true;
+        }
+        this.close();
+        return super.mouseDown(x, y);
+    }
+    mouseUp(x: number, y: number): boolean {
+        if(this.opened){
+            this.opened=false;
+            return true;
+        }
+        if(this.isIn(x,y) && this.isOpen!==false){
+            let yH=0;
+            for(const line of this.isOpen){
+                if(line==="line"){
+                    if(y<yH+8) break;
+                    yH+=8;
+                }else{
+                    if(y<yH+28){
+                        this.close();
+                        console.log(line.onClick)
+                        if(line.onClick instanceof Function) line.onClick();
+                        else {
+                            this.open(line.onClick);
+                            this.opened=false;
+                        }
+                        break;
+                    }
+                    yH+=28;
+                }
+            }
+            return true;
+        }
+        this.close();
+        return super.mouseUp(x, y);
+    }
+})(0,0);
+function addNodeAtMouse(node:CodeNode<any,any>, name:string){
+    new CodeNodeHolder(mouse.x, mouse.y, node, name).parent(root);
+}
 const root = new (class extends NElement{
     constructor(){
         super(0,0);
@@ -581,6 +806,45 @@ const root = new (class extends NElement{
         this.dragging=true;
         return true;
     }
+    context() {
+        if(super.context()) return true;
+        contextMenu.open([{
+            text:"New node",
+            onClick:[
+                {text:"Value", onClick:[
+                    {text:"Number", onClick:()=>{
+                        const num = parseInt(prompt("Number value") ?? "0");
+                        addNodeAtMouse(nodes.value("number", num), num.toString());
+                    }},
+                    {text:"True/False", onClick:()=>{
+                        const val = confirm("true? (cancel for false)")
+                        addNodeAtMouse(nodes.value("boolean", val), val.toString());
+                    }},
+                    {text:"String", onClick:()=>{
+                        const val = prompt("String value") ?? "";
+                        addNodeAtMouse(nodes.value("string", val), `"${val}"`);
+                    }},
+                    {text:"Side", onClick:()=>{
+                        const val = confirm("player's side? (cancel for cpu side)")
+                        addNodeAtMouse(nodes.value("side", val?Side.A:Side.B), val?"Player's Side":"CPU's Side");
+                    }},
+                    {text:"Stat", onClick:()=>{
+                        let val=Stat.RED;
+                        while(true){
+                            if(confirm(statTernary(val,"Red","Blue","Yellow")+" stat?"))break;
+                            val=getVictim(val);
+                        }
+                        addNodeAtMouse(nodes.value("stat", val), statTernary(val,"Red Stat","Blue Stat","Yellow Stat"));
+                    }},
+                ]},{
+                    text:"If",
+                    onClick:()=>addNodeAtMouse(nodes.ternary("unknowna"),"If")
+                }
+            ]
+        }])
+        return true;
+    }
+
     scroll(dist: number): boolean {
         if(super.scroll(dist)) return true;
         const oldScale=camera.scale;
@@ -590,9 +854,11 @@ const root = new (class extends NElement{
         return true;
     }
 })();
+contextMenu.parent(root);
 
 const supplier4=new CodeNodeHolder(-150,-100,nodes.value("number",4), "4");
 const adder = nodes.math("add");
+//@ts-expect-error
 new CodeNodeHolder(0,0,adder.connect(supplier4.node,"value","a"), "Add").parent(root);
 supplier4.parent(root);
 new CodeNodeHolder(-150,100,nodes.value("number", 5), "5").parent(root);

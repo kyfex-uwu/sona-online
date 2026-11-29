@@ -13,7 +13,7 @@ import {draw, sendToGame} from "./BackendGameServer.js";
 import {Side, sideTernary, Stat, wrap} from "../../consts.js";
 import Game, {GameMiscDataStrings} from "../../Game.js";
 import {other} from "../../GameElement.js";
-import {CardMiscDataStrings} from "../../Card.js";
+import Card, {CardMiscDataStrings} from "../../Card.js";
 import {TurnState} from "../../GameStates.js";
 import {verifyFieldCard} from "./BackendProcessCardAction.js";
 
@@ -49,15 +49,22 @@ function customAllowWhen(card:CardData,action:CardActionOption<any>,data:{
 }
 
 export function globalCustomAllowWhen(event:CardAction<any>, game:Game):boolean|undefined{
+    let actor:Card|undefined;
     switch(event.data.actionName){
         case CardActionOptions.DCW_GUESS:
         case CardActionOptions.FOXY_MAGICIAN_GUESS:
             return true;
-        case CardActionOptions.COWGIRL_COYOTE_INCREASE: {
-            const actor = verifyFieldCard(event, game, "og-035");
-            return actor?.callAction(CardTriggerType.CARD_ACTION_CAN_HAPPEN, {self:actor, game, event})===true;
-        }
+        case CardActionOptions.COWGIRL_COYOTE_INCREASE:
+            actor = verifyFieldCard(event, game, "og-035");
+            break;
+        case CardActionOptions.NOBLE_SHOULD_RETARGET:
+            actor = verifyFieldCard(event, game, "og-020");
+            break;
+        case CardActionOptions.BROWNIE_DRAW:
+            actor = verifyFieldCard(event, game, "og-005");
+            break;
     }
+    if(actor) return actor.callAction(CardTriggerType.CARD_ACTION_CAN_HAPPEN, {self:actor, game, event})===true;
     return undefined;
 }
 
@@ -146,7 +153,7 @@ wrap(cards["og-020"]!, CardTriggerType.INTERRUPT_SCARE, (orig,
         event.data.actionName === CardActionOptions.NOBLE_SHOULD_RETARGET);
     return true;
 });
-customAllowWhen(cards["og-020"]!, CardActionOptions.NOBLE_RETARGET_REQUEST, {
+customAllowWhen(cards["og-020"]!, CardActionOptions.NOBLE_SHOULD_RETARGET, {
     turnState:State.REQUIRED_VALID,
     yourTurn:State.REQUIRED_INVALID,
     drawnToStart:State.EITHER,
@@ -168,10 +175,10 @@ wrap(cards["og-025"]!, CardTriggerType.PLACED, (orig, {self, game})=>{
     const card = sideTernary(self.side, game.deckA, game.deckB).shift();
     if(card !== undefined){
         sideTernary(self.side, game.handA, game.handB).push(card);
-        sendToGame(new CardAction({
-            actionName:CardActionOptions.LUPINE_DRAW,
-            cardData:self.side,
-        }), game, true);
+        // sendToGame(new CardAction({
+        //     actionName:CardActionOptions.LUPINE_DRAW,
+        //     cardData:self.side,
+        // }), game, true, game.player(self.side));
         game.player(self.side)?.queueSend(new S2CClarifyCardEvent({
             id:card.id,
             cardDataName:card.cardData.name
