@@ -26,13 +26,6 @@ export const addTempStats = (self:Card, toAdd:[number|undefined,number|undefined
 // setCard(new CardData("supporters-003",[undefined,undefined,undefined],2,Species.UNKNOWN, Temperament.DOMESTIC, "supporters/003.jpg"));
 
 setCard(new CardData("og-001", [6,5,6], 3, Species.CANINE,Temperament.DOMESTIC,"og/001.jpg"));
-    // .with(CardTriggerType.GET_STATS, ({self, game})=>{
-    //     const toReturn:[number|undefined,number|undefined,number|undefined] = [...self.cardData.stats];
-    //     const newStatData = self.getMiscData(CardMiscDataStrings.K9_TEMP_STAT_UPGRADE);
-    //     if(newStatData !== undefined)
-    //         toReturn[newStatData?.stat]=newStatData.newVal;
-    //     return addTempStats(self, toReturn);
-    // }));
 setCard(new CardData("og-002", [9,7,6], 3, Species.CANINE,Temperament.DOMESTIC,"og/002.jpg"));
 setCard(new CardData("og-003", [3,3,3], 3, Species.FELINE,Temperament.WILD, "og/003.jpg"));
     // .with(CardTriggerType.GET_STATS, ({self, game})=>{

@@ -39,91 +39,92 @@ function lastAction(){
 export const visualCardClientActions:{[k:string]:(card:VisualCard)=>Promise<boolean>} = {};
 
 const og001Highlight = newHighlightLock();
-// visualCardClientActions["og-001"] = (card)=>{
-//     const toReturn = externalPromise<boolean>();
-//     const oldStates:[VisualGameState<any>, GameState] = [getLocalGame().state, getLocalGame().getGame().state];
-//
-//     const toRemove: (() => void)[] = [];
-//     const attackWith:Set<VisualCard> = new Set([card]);
-//     card.highlight(true, og001Highlight);
-//     let attacking:VisualCard|undefined=undefined;
-//     let attackStat:Stat|undefined=undefined;
-//     let drawCallback: () => void;
-//
-//     getLocalGame().setState(new VGuiState(getLocalGame(), oldStates, {
-//         onEnd: (self: VGuiState) => {},
-//         init: (self: VGuiState) => {
-//             getLocalGame().changeView(sideTernary(card.getSide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
-//
-//             for(const field of sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)){
-//                 toRemove.push(field.addClickListener(()=>{
-//                     const card = field.getCard();
-//                     if(card !== undefined && card.logicalCard.cardData.species === Species.CANINE && !attackWith.delete(card)) {
-//                         attackWith.add(card);
-//                         card.highlight(true, og001Highlight);
-//                     }else if(card !== undefined){
-//                         card.highlight(false, og001Highlight);
-//                     }
-//                 }));
-//             }
-//             for(const field of sideTernary(card.getSide(), getLocalGame().fieldsB, getLocalGame().fieldsA)){
-//                 toRemove.push(field.addClickListener(()=>{
-//                     if(attacking) attacking.highlight(false, og001Highlight);
-//                     attacking = field.getCard();
-//                     if(attacking) attacking.highlight(true, og001Highlight);
-//                 }));
-//             }
-//
-//             drawCallback = registerDrawCallback(0, (p5, scale)=>{
-//                 self.statButtons(p5, scale,
-//                     (stat)=>attackStat=stat,
-//                     (stat)=>attackStat === stat,
-//                     (stat)=>[...attackWith.values()].map(card=>card.logicalCard
-//                         .stat(stat) ?? 0).reduce((a,c)=>a+c,0).toString());
-//
-//                 self.buttonAndCancel(p5, scale, ()=>{
-//                     sendToServer(new CardAction({
-//                         actionName:CardActionOptions.K9_ALPHA,
-//                         cardData:{
-//                             canineFields:sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)
-//                                 .map(field => attackWith.has(field.getCard()!)),
-//                             attack:sideTernary(card.getSide(), getLocalGame().getGame().fieldsB, getLocalGame().getGame().fieldsA)
-//                                 .indexOf(attacking!.logicalCard)+1 as 1|2|3,
-//                             attackWith:attackStat
-//                         }
-//                     })).onReply(eventReply().success(()=>{
-//                         Animations.run(async ()=>{
-//                             const particles = [];
-//                             for(const field of sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)
-//                                 .filter(field => attackWith.has(field.getCard()!))){
-//                                 particles.push(particleStreak(
-//                                     field.position, card.getStatModel(attackStat!)!.getWorldPosition(new Vector3()),
-//                                     whiteColor, statTernary(attackStat!, redStatColor, blueStatColor, yellowStatColor)
-//                                     ));
-//                             }
-//                             await Promise.all(particles);
-//                         });
-//                         lastAction();
-//                     }).finally(()=>{
-//                         getLocalGame().changeView(sideTernary(card.getSide(), ViewType.BOARD_A, ViewType.BOARD_B));
-//                         for(const remove of toRemove) remove();
-//                         drawCallback();
-//
-//                         for(const field of [...getLocalGame().fieldsA, ...getLocalGame().fieldsB])
-//                             field.getCard()?.highlight(false, og001Highlight);
-//                         attacking?.highlight(false, og001Highlight);
-//
-//                         toReturn.resolve(true);
-//                     }));
-//                 }, "Attack", attacking===undefined || attackStat === undefined, false);
-//                 self.infoText(p5, scale, "Select any number of your Canine cards to attack with, select a stat to attack with, " +
-//                     "and select which of the opponent's cards to attack. ");
-//             })
-//         },
-//     }), oldStates[1]);
-//
-//     return toReturn;
-// };
+visualCardClientActions["og-001"] = (card)=>{
+    const toReturn = externalPromise<boolean>();
+    const oldStates:[VisualGameState<any>, GameState] = [getLocalGame().state, getLocalGame().getGame().state];
+
+    const toRemove: (() => void)[] = [];
+    const attackWith:Set<VisualCard> = new Set([card]);
+    card.highlight(true, og001Highlight);
+    let attacking:VisualCard|undefined=undefined;
+    let attackStat:Stat|undefined=undefined;
+    let drawCallback: () => void;
+
+    getLocalGame().setState(new VGuiState(getLocalGame(), oldStates, {
+        onEnd: (self: VGuiState) => {},
+        init: (self: VGuiState) => {
+            getLocalGame().changeView(sideTernary(card.getSide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
+
+            for(const field of sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)){
+                toRemove.push(field.addClickListener(()=>{
+                    const card = field.getCard();
+                    if(card !== undefined && card.logicalCard.cardData.species === Species.CANINE &&
+                            !card.logicalCard.hasAttacked && !attackWith.delete(card)) {
+                        attackWith.add(card);
+                        card.highlight(true, og001Highlight);
+                    }else if(card !== undefined){
+                        card.highlight(false, og001Highlight);
+                    }
+                }));
+            }
+            for(const field of sideTernary(card.getSide(), getLocalGame().fieldsB, getLocalGame().fieldsA)){
+                toRemove.push(field.addClickListener(()=>{
+                    if(attacking) attacking.highlight(false, og001Highlight);
+                    attacking = field.getCard();
+                    if(attacking) attacking.highlight(true, og001Highlight);
+                }));
+            }
+
+            drawCallback = registerDrawCallback(0, (p5, scale)=>{
+                self.statButtons(p5, scale,
+                    (stat)=>attackStat=stat,
+                    (stat)=>attackStat === stat,
+                    (stat)=>[...attackWith.values()].map(card=>card.logicalCard
+                        .stat(stat) ?? 0).reduce((a,c)=>a+c,0).toString());
+
+                self.buttonAndCancel(p5, scale, ()=>{
+                    sendToServer(new CardAction({
+                        actionName:CardActionOptions.K9_ALPHA,
+                        cardData:{
+                            canineFields:sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)
+                                .map(field => attackWith.has(field.getCard()!)),
+                            attack:sideTernary(card.getSide(), getLocalGame().getGame().fieldsB, getLocalGame().getGame().fieldsA)
+                                .indexOf(attacking!.logicalCard)+1 as 1|2|3,
+                            attackWith:attackStat
+                        }
+                    })).onReply(eventReply().success(()=>{
+                        Animations.run(async ()=>{
+                            const particles = [];
+                            for(const field of sideTernary(card.getSide(), getLocalGame().fieldsA, getLocalGame().fieldsB)
+                                .filter(field => attackWith.has(field.getCard()!))){
+                                particles.push(particleStreak(
+                                    field.position, card.getStatModel(attackStat!)!.getWorldPosition(new Vector3()),
+                                    whiteColor, statTernary(attackStat!, redStatColor, blueStatColor, yellowStatColor)
+                                ));
+                            }
+                            await Promise.all(particles);
+                        });
+                        lastAction();
+                    }).finally(()=>{
+                        getLocalGame().changeView(sideTernary(card.getSide(), ViewType.BOARD_A, ViewType.BOARD_B));
+                        for(const remove of toRemove) remove();
+                        drawCallback();
+
+                        for(const field of [...getLocalGame().fieldsA, ...getLocalGame().fieldsB])
+                            field.getCard()?.highlight(false, og001Highlight);
+                        attacking?.highlight(false, og001Highlight);
+
+                        toReturn.resolve(true);
+                    }));
+                }, "Attack", attacking===undefined || attackStat === undefined || attackWith.size === 0, false);
+                self.infoText(p5, scale, "Select any number of your Canine cards to attack with, select a stat to attack with, " +
+                    "and select which of the opponent's cards to attack. ");
+            })
+        },
+    }), oldStates[1]);
+
+    return toReturn;
+};
 // visualCardClientActions["og-018"] = async (card) =>{
 //     if(card.logicalCard.getMiscData(CardMiscDataStrings.ALREADY_ACTIONED) === true) return new Promise(r=>r(false));
 //
