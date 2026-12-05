@@ -4,11 +4,11 @@ import cards from "../../Cards.js";
 import {CardTriggerType} from "../../CardData.js";
 import {getLocalGame} from "./LocalGameServer.js";
 
-wrap(cards["og-025"]!, CardTriggerType.PLACED, (orig, {self, game})=>{
-    if(orig) orig({self, game});
-    console.log("ae")
-    sideTernary(self.side, getLocalGame().deckA, getLocalGame().deckB).drawCard(true);
-})
+// wrap(cards["og-025"]!, CardTriggerType.PLACED, (orig, {self, game})=>{
+//     if(orig) orig({self, game});
+//     console.log("ae")
+//     sideTernary(self.side, getLocalGame().deckA, getLocalGame().deckB).drawCard(true);
+// })
 
 export function brownieDraw(id:number){
     const card = getLocalGame().elements.find(element => VisualCard.getExactVisualCard(element) &&

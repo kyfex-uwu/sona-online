@@ -229,490 +229,492 @@ function gameReceiveFromServerVisible(event:GameEvent<any>){
             game.state.decrementTurn();
         }
     }else if(event instanceof CardAction){
-        switch(event.data.actionName){
-            // case CardActionOptions. :{
-            //     lupineDraw(other(game.getMySide()), game);
-            // }break;
-            case CardActionOptions.BROWNIE_DRAW: {
-                brownieDraw((event as CardAction<BROWNIE_DRAW>).data.cardData);
-            }break;
-            case CardActionOptions.AMBER_PICK:{
-                amberPick((event as CardAction<AMBER_PICK>).data.cardData, other(game.getMySide()));
-            }break;
-            case CardActionOptions.WORICK_RESCUE:{
-                worickRescue((event as CardAction<WORICK_RESCUE>).data.cardData, other(game.getMySide()));
-            }break;
-            case CardActionOptions.FURMAKER_PICK:{
-                furmakerPick((event as CardAction<FURMAKER_PICK>).data.cardData, other(game.getMySide()));
-            }break;
-            case CardActionOptions.YASHI_REORDER:{
-                yashiReorder((event as CardAction<YASHI_REORDER>).data.cardData, other(game.getMySide()));
-            }break;
-            case CardActionOptions.CLOUD_CAT_PICK:{
-                game.getGame().getMiscData(GameMiscDataStrings.CLOUD_CAT_DISABLED)![game.getMySide()] =
-                    game.getGame().state instanceof BeforeGameState ? "first" :
-                        sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)[(event as CardAction<CLOUD_CAT_PICK>).data.cardData-1]!.getCard()!.logicalCard.id;
-            }break;
-            case CardActionOptions.DCW_GUESS:{
-                let guess:Level;
-                const endWaiter = externalPromise();
-                const buttons = (p5:any, scale:number, disabled:boolean)=>{
-                    for (let i = 0; i < 3; i++)
-                        button(p5, p5.width / 2 + scale * (i - 1) - scale * 0.3, p5.height / 2 + scale * 0.6, scale * 0.6, scale * 0.6, i + 1 + "", () => {
-                            sendToServer(new CardAction({
-                                actionName: CardActionOptions.DCW_GUESS,
-                                cardData: (i + 1 as Level)
-                            }));
-                            guess=i+1;
-
-                            localWaiter.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
-                                (guessEvent)=>{
-                                    state = (guessed === undefined) ? "guess" : "end";
-                                    guessed=i+1;
-                                    Animations.run(()=>endWaiter);
-                                    return false;
-                                });
-
-                            state="wait";
-                        }, scale, foxyMagicianLevelButtons[i]!, disabled || guessed === i+1);
-                }
-
-                let release:()=>void;
-                let state:"guess"|"wait"|"end"="guess";
-                let guessed:Level|undefined=undefined;
-                let frame=0;
-                let repopulating=false;
-                const targetCard = game.elements.find(card=>card instanceof SuperficialVisualCard &&
-                    card.logicalCard.id === event.data.cardData) as VisualCard;
-                game.setState(new VGuiState(game, [game.state, game.getGame().state], {
-                    onEnd:(self,type)=>{
-                        release();
-                        endWaiter.resolve();
-                        sideTernary(game.getMySide(), game.deckB, game.deckA).shuffle();
-                    },
-                    init:(self)=>{
-                        self.blackBg(true);
-
-                        self.addCards([{
-                            card:"unknown.jpg",
-                            position: new Vector2(0,0),
-                        }],()=>{});
-                        self.cards[0]!.flipFacedown();
-
-                        release = registerDrawCallback(0,(p5, scale)=>{
-                            if(!repopulating && targetCard.logicalCard.cardData.name!=="unknown") {
-                                repopulating=true;
-                                state="end";
-                                self.cards[0]!.repopulate(new Card(targetCard.logicalCard.cardData,
-                                    Side.A, null!,-1).flipFacedown()).then(()=>{
-                                    self.cards[0]!.flipFaceup();
-                                });
-                            }
-
-                            if(state === "guess") {
-                                p5.push();
-                                p5.textSize(scale * 50 / 128 / 2.5);
-                                p5.textAlign(p5.CENTER, p5.CENTER);
-                                p5.text("Guess the card's level", p5.width / 2, p5.height / 2 - scale * 0.7);
-                                p5.pop();
-
-                                buttons(p5, scale, false);
-
-                            }else if(state === "wait"){
-                                p5.push();
-                                p5.textSize(scale*50/128/2.5);
-                                p5.textAlign(p5.CENTER,p5.CENTER);
-                                p5.text("Waiting"+".".repeat(Math.floor(frame/50)%4),p5.width/2,p5.height/2-scale*0.7);
-                                frame=(frame+1)%200;
-                                p5.pop();
-
-                                buttons(p5, scale, true);
-                            }else{
-                                p5.push();
-                                p5.textSize(scale*50/128/2.5);
-                                p5.textAlign(p5.CENTER,p5.CENTER);
-                                p5.text("You guessed "+(targetCard.logicalCard.cardData.level === guess ? "right" : "wrong"),
-                                    p5.width/2,p5.height/2-scale*0.7);
-                                frame=(frame+1)%200;
-                                p5.pop();
-
-                                self.finishButton(p5, scale, false);
-                            }
-                        })
-                    }
-                }), game.getGame().state);
-            }break;
-            case CardActionOptions.FOXY_MAGICIAN_GUESS:{
-                let guess:Level;
-                const endWaiter = externalPromise();
-                const buttons = (p5:any, scale:number, disabled:boolean)=>{
-                    for (let i = 0; i < 3; i++)
-                        button(p5, p5.width / 2 + scale * (i - 1) - scale * 0.3, p5.height / 2 + scale * 0.6, scale * 0.6, scale * 0.6, i + 1 + "", () => {
-                            sendToServer(new CardAction({
-                                actionName: CardActionOptions.FOXY_MAGICIAN_GUESS,
-                                cardData: (i +1) as Level
-                            }));
-                            guess=i+1;
-
-                            localWaiter.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.FOXY_MAGICIAN_GUESS,
-                                (guessEvent)=>{
-                                    state = "end";
-                                    Animations.run(()=>endWaiter);
-                                    return false;
-                                });
-
-                            state="wait";
-                        }, scale, foxyMagicianLevelButtons[i]!, disabled);
-                }
-
-                let release:()=>void;
-                let state:"guess"|"wait"|"end"="guess";
-                let frame=0;
-                let repopulating=false;
-                const targetCard = game.elements.find(card=>card instanceof SuperficialVisualCard &&
-                    card.logicalCard.id === event.data.cardData) as VisualCard;
-                game.setState(new VGuiState(game, [game.state, game.getGame().state], {
-                    onEnd:(self,type)=>{
-                        release();
-                        endWaiter.resolve();
-                        sideTernary(game.getMySide(), game.deckB, game.deckA).shuffle();
-                    },
-                    init:(self)=>{
-                        self.blackBg(true);
-
-                        self.addCards([{
-                            card:"unknown.jpg",
-                            position: new Vector2(0,0),
-                        }],()=>{});
-                        self.cards[0]!.flipFacedown();
-
-                        release = registerDrawCallback(0,(p5, scale)=>{
-                            if(state === "guess") {
-                                p5.push();
-                                p5.textSize(scale * 50 / 128 / 2.5);
-                                p5.textAlign(p5.CENTER, p5.CENTER);
-                                p5.text("Guess the card's level", p5.width / 2, p5.height / 2 - scale * 0.7);
-                                p5.pop();
-
-                                buttons(p5, scale, false);
-
-                            }else if(state === "wait"){
-                                p5.push();
-                                p5.textSize(scale*50/128/2.5);
-                                p5.textAlign(p5.CENTER,p5.CENTER);
-                                p5.text("Waiting"+".".repeat(Math.floor(frame/50)%4),p5.width/2,p5.height/2-scale*0.7);
-                                frame=(frame+1)%200;
-                                p5.pop();
-
-                                buttons(p5, scale, true);
-                            }else{
-                                if(!repopulating && targetCard.logicalCard.cardData.name!=="unknown") {
-                                    repopulating=true;
-                                    self.cards[0]!.repopulate(new Card(targetCard.logicalCard.cardData,
-                                        Side.A, null!,-1).flipFacedown()).then(()=>{
-                                        self.cards[0]!.flipFaceup();
-                                    });
-
-                                    if(targetCard.logicalCard.cardData.level !== guess) {
-                                        const removeFrom = sideTernary(getLocalGame().getMySide(), getLocalGame().deckB, getLocalGame().deckA);
-                                        const realCard = getLocalGame().elements.find(element => element instanceof VisualCard &&
-                                            element.logicalCard.id === event.data.cardData)! as VisualCard;
-                                        removeFrom.removeCard(realCard);
-                                        sideTernary(getLocalGame().getMySide(), getLocalGame().handB, getLocalGame().handA)
-                                            .addCard(realCard);
-                                        realCard.flipFaceup();
-                                    }
-                                }
-
-                                p5.push();
-                                p5.textSize(scale*50/128/2.5);
-                                p5.textAlign(p5.CENTER,p5.CENTER);
-                                p5.text("You guessed "+(targetCard.logicalCard.cardData.level === guess ? "right" : "wrong"),
-                                    p5.width/2,p5.height/2-scale*0.7);
-                                frame=(frame+1)%200;
-                                p5.pop();
-
-                                self.finishButton(p5, scale, false);
-                            }
-                        })
-                    }
-                }), game.getGame().state);
-            }break;
-            case CardActionOptions.LITTLEBOSS_IMMUNITY:{
-                let release:()=>void;
-                const littleBoss=sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
-                    .find(v=>v.getCard()?.logicalCard.cardData.name === "og-015")
-                    ?.getCard();
-                game.setState(new VGuiState(game, [game.state, game.getGame().state],{
-                    onEnd:(self, type)=>{
-                        release();
-                    },
-                    init:(self)=>{
-                        const end = (save:boolean)=>{
-                            sendToServer(new CardAction({
-                                actionName:CardActionOptions.LITTLEBOSS_IMMUNITY,
-                                cardData:save
-                            }));
-                            self.end("finished");
-                        }
-                        game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
-                        const pos = littleBoss?.model.position;
-                        release=registerDrawCallback(0,(p5,scale)=>{
-                            self.twoButtons(p5,scale,{
-                                onClick:()=>end(true),
-                                text:"Save"
-                            },{
-                                onClick:()=>end(false),
-                                text:"Scare"
-                            });
-                            if(pos) particle(pos, new Vector3(Math.random(),Math.random(),Math.random()).sub(new Vector3(0.5,0.5,0.5)).multiplyScalar(4), 0.99,[
-                                {
-                                    time: 0,
-                                    size: 0,
-                                    opacity: 0,
-                                    color: whiteColor,
-                                },{
-                                    time: 700+Math.random()*200,
-                                    size: 8+Math.random()*3,
-                                    opacity: 1,
-                                    color: whiteColor,
-                                },{
-                                    time: 1200+Math.random()*500,
-                                    size: 3+Math.random(),
-                                    opacity: 0,
-                                    color: whiteColor,
-                                }
-                            ])
-                            self.infoText(p5,scale,"Chose whether to keep Little Boss on the field or let it be scared");
-                        })
-                    }
-                }), game.getGame().state);
-            }break;
-            case CardActionOptions.COWGIRL_COYOTE_INCREASE:{
-                let drawCallback:()=>void;
-                let releases:(()=>void)[] = [];
-                const data = (event.data.cardData as COWGIRL_COYOTE_INCREASE).data;
-                if(!data) break;
-                const particleData = [
-                    sideTernary(data.pos[1], game.fieldsA, game.fieldsB)[data.pos[0]-1]!.getCard()!.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3()),
-                    sideTernary(data.otherPos![1], game.fieldsA, game.fieldsB)[data.otherPos![0]-1]!.getCard()!.getStatModel(data.stat)!.getWorldPosition(new Vector3()),
-                ] satisfies [Vector3, Vector3];
-                const cowgirlId = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
-                    .find(field=>field.getCard()?.logicalCard.cardData.name === "og-035")?.getCard()?.logicalCard.id ?? -1;
-                game.setState(new VGuiState(game, [game.state, game.getGame().state], {
-                    onEnd:(self)=>{
-                        drawCallback();
-                        for(const release of releases) release();
-
-                        for(const field of [...game.fieldsA, ...game.fieldsB])
-                            field.getCard()?.highlight(false, og029Highlight);
-                    },
-                    init: (self: VGuiState) => {
-                        game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
-
-                        const setTarget = (card:VisualCard)=>{
-                            selectedCard.highlight(false, og029Highlight);
-                            selectedCard=card;
-                            selectedCard.highlight(true, og029Highlight);
-                        }
-
-                        let selectedCard:VisualCard;
-                        for(const field of [...game.fieldsA, ...game.fieldsB]){
-                            const card = field.getCard();
-                            if(card !== undefined) {
-                                releases.push(field.addClickListener(() => {
-                                    setTarget(card);
-                                }));
-
-                                if(field.which === data.pos[0] && field.getSide() === data.pos[1]){
-                                    selectedCard = card;
-                                    selectedCard.highlight(true, og029Highlight);
-                                }
-                            }
-                        }
-
-                        let selectedStat=getVictim(data.stat);
-                        drawCallback = registerDrawCallback(0, (p5, scale)=>{
-                            self.statButtons(p5, scale,
-                                (stat)=>selectedStat=stat,
-                                (stat)=>selectedStat === stat,
-                                (stat)=>"+2");
-                            self.twoButtons(p5, scale, {
-                                onClick:()=>{
-                                    sendToServer(new CardAction({
-                                        actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
-                                        cardData:{data:{
-                                            stat:selectedStat!,
-                                            pos:[(sideTernary(selectedCard!.getSide(), game.fieldsA, game.fieldsB)
-                                                .map(field=>field.getCard())
-                                                .findIndex(card=>card?.logicalCard.id === selectedCard!.logicalCard.id) +1) as 1|2|3,
-                                                selectedCard!.getSide()]
-                                        }}
-                                    })).onReply(eventReply().finally(()=>{
-                                        self.end("finished");
-                                    }));
-                                },
-                                text:"Increase",
-                                disabled:selectedStat===undefined||selectedCard===undefined
-                            }, {
-                                onClick:()=> {
-                                    sendToServer(new CardAction({
-                                        actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
-                                        cardData:{}
-                                    })).onReply(eventReply().finally(()=>{
-                                        self.end("finished");
-                                    }));
-                                },
-                                text:"Pass",
-                                disabled:false
-                            });
-                            self.infoText(p5, scale, "Select the card whose stat you want to increase and the stat you " +
-                                "want to increase by 2");
-
-                            particleArc(particleData[0], particleData[1],
-                                statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor),
-                                statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor));
-                        });
-                    },
-                }), game.getGame().state);
-            }break;
-            case CardActionOptions.BROY_WEASLA_INCREASE:{
-                let drawCallback:()=>void;
-                let releases:(()=>void)[] = [];
-                const data = (event.data.cardData as BROY_WEASLA_INCREASE).data;
-                if(!data) break;
-                const particleData = [
-                    sideTernary(data.pos[1], game.fieldsA, game.fieldsB)[data.pos[0]-1]!.getCard()!.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3()),
-                    sideTernary(data.otherPos![1], game.fieldsA, game.fieldsB)[data.otherPos![0]-1]!.getCard()!.getStatModel(data.stat)!.getWorldPosition(new Vector3()),
-                ] satisfies [Vector3, Vector3];
-                const broyId = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
-                    .find(field=>field.getCard()?.logicalCard.cardData.name === "og-029")?.getCard()?.logicalCard.id ?? -1;
-
-                game.setState(new VGuiState(game, [game.state, game.getGame().state], {
-                    onEnd:(self)=>{
-                        drawCallback();
-                        console.log("brooo")
-                        for(const release of releases) release();
-
-                        for(const field of [...game.fieldsA, ...game.fieldsB])
-                            field.getCard()?.highlight(false, og029Highlight);
-                    },
-                    init: (self: VGuiState) => {
-                        game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
-
-                        const setTarget = (card:VisualCard)=>{
-                            selectedCard.highlight(false, og029Highlight);
-                            selectedCard=card;
-                            selectedCard.highlight(true, og029Highlight);
-                        }
-
-                        let selectedCard:VisualCard;
-                        for(const field of [...game.fieldsA, ...game.fieldsB]){
-                            const card = field.getCard();
-                            if(card !== undefined) {
-                                releases.push(field.addClickListener(() => {
-                                    setTarget(card);
-                                }));
-
-                                if(field.which === data.pos[0] && field.getSide() === data.pos[1]){
-                                    selectedCard = card;
-                                    selectedCard.highlight(true, og029Highlight);
-                                }
-                            }
-                        }
-
-                        let selectedStat=data.stat;
-                        drawCallback = registerDrawCallback(0, (p5, scale)=>{
-                            self.statButtons(p5, scale,
-                                (stat)=>selectedStat=stat,
-                                (stat)=>selectedStat === stat,
-                                (stat)=>"+2");
-                            self.twoButtons(p5, scale, {
-                                onClick:()=>{
-                                    sendToServer(new CardAction({
-                                        actionName:CardActionOptions.BROY_WEASLA_INCREASE,
-                                        cardData:{data:{
-                                            stat:selectedStat!,
-                                            pos:[(sideTernary(selectedCard!.getSide(), game.fieldsA, game.fieldsB)
-                                                .map(field=>field.getCard())
-                                                .findIndex(card=>card?.logicalCard.id === selectedCard!.logicalCard.id) +1) as 1|2|3,
-                                                selectedCard!.getSide()]
-                                        }}
-                                    })).onReply(eventReply().finally(()=>{
-                                        self.end("finished");
-                                    }));
-                                },
-                                text:"Increase",
-                                disabled:selectedStat===undefined||selectedCard===undefined
-                            }, {
-                                onClick:()=> {
-                                    sendToServer(new CardAction({
-                                        actionName:CardActionOptions.BROY_WEASLA_INCREASE,
-                                        cardData:{}
-                                    })).onReply(eventReply().finally(()=>{
-                                        self.end("finished");
-                                    }));
-                                },
-                                text:"Pass",
-                                disabled:false
-                            });
-                            self.infoText(p5, scale, "Select the card whose stat you want to increase and the stat you " +
-                                "want to increase by 2");
-
-                            particleArc(particleData[0], particleData[1],
-                                statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor),
-                                statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor));
-                        });
-                    },
-                }), game.getGame().state);
-            }break;
-            case CardActionOptions.NOBLE_RETARGET_REQUEST:{
-                let release:()=>void;
-                const data = (event.data.cardData as NOBLE_RETARGET_REQUEST);
-                const scared = sideTernary(data.scared[1], game.fieldsA, game.fieldsB)[data.scared[0]-1]?.getCard();
-                const scarer = sideTernary(data.scarer![1], game.fieldsA, game.fieldsB)[data.scarer![0]-1]?.getCard();
-                const noble = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB).find(f=>f.getCard()?.logicalCard.cardData.name === "og-020")
-                    ?.getCard();
-                const particleData = [
-                    (data.stat === "card" ? scared?.model.getWorldPosition(new Vector3()) :
-                        scared?.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3())) ?? new Vector3(),
-                    (data.stat === "card" ? scarer?.model.getWorldPosition(new Vector3()) :
-                        scarer?.getStatModel(data.stat)!.getWorldPosition(new Vector3())) ?? new Vector3(),
-                    (data.stat === "card" ? noble?.model.getWorldPosition(new Vector3()) :
-                        noble?.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3())) ?? new Vector3()
-                ] satisfies [Vector3, Vector3, Vector3];
-
-                game.setState(new VGuiState(game, [game.state,game.getGame().state], {
-                    onEnd:(self,type)=>{
-                        release();
-                        sendToServer(new CardAction({
-                            actionName: CardActionOptions.NOBLE_SHOULD_RETARGET,
-                            cardData: type === "finished",
-                        }));
-                    },
-                    init:(self)=>{
-                        game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
-                        release=registerDrawCallback(0,(p5,scale)=>{
-                            self.twoButtons(p5,scale,{
-                                text:"Retarget",
-                                onClick:()=>self.end("finished")
-                            },{
-                                text:"Pass",
-                                onClick:()=>self.end("canceled")
-                            });
-                            self.infoText(p5,scale,"Chose whether to redirect the scare to Noble Rat or leave it as-is");
-
-                            particleArc(particleData[1], particleData[0],
-                                data.stat === "card" ? whiteColor : statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor),
-                                data.stat === "card" ? whiteColor : statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor));
-                            particleArc(particleData[1], particleData[2],
-                                data.stat === "card" ? whiteColor : statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor),
-                                data.stat === "card" ? whiteColor : statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor));
-                        });
-                    }
-                }), game.getGame().state);
-            }break;
-        }
+        //
+        // switch(event.data.actionName){
+        //     // case CardActionOptions. :{
+        //     //     lupineDraw(other(game.getMySide()), game);
+        //     // }break;
+        //     case CardActionOptions.BROWNIE_DRAW: {
+        //         brownieDraw((event as CardAction<BROWNIE_DRAW>).data.cardData);
+        //     }break;
+        //     case CardActionOptions.AMBER_PICK:{
+        //         amberPick((event as CardAction<AMBER_PICK>).data.cardData, other(game.getMySide()));
+        //     }break;
+        //     case CardActionOptions.WORICK_RESCUE:{
+        //         worickRescue((event as CardAction<WORICK_RESCUE>).data.cardData, other(game.getMySide()));
+        //     }break;
+        //     case CardActionOptions.FURMAKER_PICK:{
+        //         furmakerPick((event as CardAction<FURMAKER_PICK>).data.cardData, other(game.getMySide()));
+        //     }break;
+        //     case CardActionOptions.YASHI_REORDER:{
+        //         yashiReorder((event as CardAction<YASHI_REORDER>).data.cardData, other(game.getMySide()));
+        //     }break;
+        //     case CardActionOptions.CLOUD_CAT_PICK:{
+        //         game.getGame().getMiscData(GameMiscDataStrings.CLOUD_CAT_DISABLED)![game.getMySide()] =
+        //             game.getGame().state instanceof BeforeGameState ? "first" :
+        //                 sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)[(event as CardAction<CLOUD_CAT_PICK>).data.cardData-1]!.getCard()!.logicalCard.id;
+        //     }break;
+        //     case CardActionOptions.DCW_GUESS:{
+        //         let guess:Level;
+        //         const endWaiter = externalPromise();
+        //         const buttons = (p5:any, scale:number, disabled:boolean)=>{
+        //             for (let i = 0; i < 3; i++)
+        //                 button(p5, p5.width / 2 + scale * (i - 1) - scale * 0.3, p5.height / 2 + scale * 0.6, scale * 0.6, scale * 0.6, i + 1 + "", () => {
+        //                     sendToServer(new CardAction({
+        //                         actionName: CardActionOptions.DCW_GUESS,
+        //                         cardData: (i + 1 as Level)
+        //                     }));
+        //                     guess=i+1;
+        //
+        //                     localWaiter.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
+        //                         (guessEvent)=>{
+        //                             state = (guessed === undefined) ? "guess" : "end";
+        //                             guessed=i+1;
+        //                             Animations.run(()=>endWaiter);
+        //                             return false;
+        //                         });
+        //
+        //                     state="wait";
+        //                 }, scale, foxyMagicianLevelButtons[i]!, disabled || guessed === i+1);
+        //         }
+        //
+        //         let release:()=>void;
+        //         let state:"guess"|"wait"|"end"="guess";
+        //         let guessed:Level|undefined=undefined;
+        //         let frame=0;
+        //         let repopulating=false;
+        //         const targetCard = game.elements.find(card=>card instanceof SuperficialVisualCard &&
+        //             card.logicalCard.id === event.data.cardData) as VisualCard;
+        //         game.setState(new VGuiState(game, [game.state, game.getGame().state], {
+        //             onEnd:(self,type)=>{
+        //                 release();
+        //                 endWaiter.resolve();
+        //                 sideTernary(game.getMySide(), game.deckB, game.deckA).shuffle();
+        //             },
+        //             init:(self)=>{
+        //                 self.blackBg(true);
+        //
+        //                 self.addCards([{
+        //                     card:"unknown.jpg",
+        //                     position: new Vector2(0,0),
+        //                 }],()=>{});
+        //                 self.cards[0]!.flipFacedown();
+        //
+        //                 release = registerDrawCallback(0,(p5, scale)=>{
+        //                     if(!repopulating && targetCard.logicalCard.cardData.name!=="unknown") {
+        //                         repopulating=true;
+        //                         state="end";
+        //                         self.cards[0]!.repopulate(new Card(targetCard.logicalCard.cardData,
+        //                             Side.A, null!,-1).flipFacedown()).then(()=>{
+        //                             self.cards[0]!.flipFaceup();
+        //                         });
+        //                     }
+        //
+        //                     if(state === "guess") {
+        //                         p5.push();
+        //                         p5.textSize(scale * 50 / 128 / 2.5);
+        //                         p5.textAlign(p5.CENTER, p5.CENTER);
+        //                         p5.text("Guess the card's level", p5.width / 2, p5.height / 2 - scale * 0.7);
+        //                         p5.pop();
+        //
+        //                         buttons(p5, scale, false);
+        //
+        //                     }else if(state === "wait"){
+        //                         p5.push();
+        //                         p5.textSize(scale*50/128/2.5);
+        //                         p5.textAlign(p5.CENTER,p5.CENTER);
+        //                         p5.text("Waiting"+".".repeat(Math.floor(frame/50)%4),p5.width/2,p5.height/2-scale*0.7);
+        //                         frame=(frame+1)%200;
+        //                         p5.pop();
+        //
+        //                         buttons(p5, scale, true);
+        //                     }else{
+        //                         p5.push();
+        //                         p5.textSize(scale*50/128/2.5);
+        //                         p5.textAlign(p5.CENTER,p5.CENTER);
+        //                         p5.text("You guessed "+(targetCard.logicalCard.cardData.level === guess ? "right" : "wrong"),
+        //                             p5.width/2,p5.height/2-scale*0.7);
+        //                         frame=(frame+1)%200;
+        //                         p5.pop();
+        //
+        //                         self.finishButton(p5, scale, false);
+        //                     }
+        //                 })
+        //             }
+        //         }), game.getGame().state);
+        //     }break;
+        //     case CardActionOptions.FOXY_MAGICIAN_GUESS:{
+        //         let guess:Level;
+        //         const endWaiter = externalPromise();
+        //         const buttons = (p5:any, scale:number, disabled:boolean)=>{
+        //             for (let i = 0; i < 3; i++)
+        //                 button(p5, p5.width / 2 + scale * (i - 1) - scale * 0.3, p5.height / 2 + scale * 0.6, scale * 0.6, scale * 0.6, i + 1 + "", () => {
+        //                     sendToServer(new CardAction({
+        //                         actionName: CardActionOptions.FOXY_MAGICIAN_GUESS,
+        //                         cardData: (i +1) as Level
+        //                     }));
+        //                     guess=i+1;
+        //
+        //                     localWaiter.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.FOXY_MAGICIAN_GUESS,
+        //                         (guessEvent)=>{
+        //                             state = "end";
+        //                             Animations.run(()=>endWaiter);
+        //                             return false;
+        //                         });
+        //
+        //                     state="wait";
+        //                 }, scale, foxyMagicianLevelButtons[i]!, disabled);
+        //         }
+        //
+        //         let release:()=>void;
+        //         let state:"guess"|"wait"|"end"="guess";
+        //         let frame=0;
+        //         let repopulating=false;
+        //         const targetCard = game.elements.find(card=>card instanceof SuperficialVisualCard &&
+        //             card.logicalCard.id === event.data.cardData) as VisualCard;
+        //         game.setState(new VGuiState(game, [game.state, game.getGame().state], {
+        //             onEnd:(self,type)=>{
+        //                 release();
+        //                 endWaiter.resolve();
+        //                 sideTernary(game.getMySide(), game.deckB, game.deckA).shuffle();
+        //             },
+        //             init:(self)=>{
+        //                 self.blackBg(true);
+        //
+        //                 self.addCards([{
+        //                     card:"unknown.jpg",
+        //                     position: new Vector2(0,0),
+        //                 }],()=>{});
+        //                 self.cards[0]!.flipFacedown();
+        //
+        //                 release = registerDrawCallback(0,(p5, scale)=>{
+        //                     if(state === "guess") {
+        //                         p5.push();
+        //                         p5.textSize(scale * 50 / 128 / 2.5);
+        //                         p5.textAlign(p5.CENTER, p5.CENTER);
+        //                         p5.text("Guess the card's level", p5.width / 2, p5.height / 2 - scale * 0.7);
+        //                         p5.pop();
+        //
+        //                         buttons(p5, scale, false);
+        //
+        //                     }else if(state === "wait"){
+        //                         p5.push();
+        //                         p5.textSize(scale*50/128/2.5);
+        //                         p5.textAlign(p5.CENTER,p5.CENTER);
+        //                         p5.text("Waiting"+".".repeat(Math.floor(frame/50)%4),p5.width/2,p5.height/2-scale*0.7);
+        //                         frame=(frame+1)%200;
+        //                         p5.pop();
+        //
+        //                         buttons(p5, scale, true);
+        //                     }else{
+        //                         if(!repopulating && targetCard.logicalCard.cardData.name!=="unknown") {
+        //                             repopulating=true;
+        //                             self.cards[0]!.repopulate(new Card(targetCard.logicalCard.cardData,
+        //                                 Side.A, null!,-1).flipFacedown()).then(()=>{
+        //                                 self.cards[0]!.flipFaceup();
+        //                             });
+        //
+        //                             if(targetCard.logicalCard.cardData.level !== guess) {
+        //                                 const removeFrom = sideTernary(getLocalGame().getMySide(), getLocalGame().deckB, getLocalGame().deckA);
+        //                                 const realCard = getLocalGame().elements.find(element => element instanceof VisualCard &&
+        //                                     element.logicalCard.id === event.data.cardData)! as VisualCard;
+        //                                 removeFrom.removeCard(realCard);
+        //                                 sideTernary(getLocalGame().getMySide(), getLocalGame().handB, getLocalGame().handA)
+        //                                     .addCard(realCard);
+        //                                 realCard.flipFaceup();
+        //                             }
+        //                         }
+        //
+        //                         p5.push();
+        //                         p5.textSize(scale*50/128/2.5);
+        //                         p5.textAlign(p5.CENTER,p5.CENTER);
+        //                         p5.text("You guessed "+(targetCard.logicalCard.cardData.level === guess ? "right" : "wrong"),
+        //                             p5.width/2,p5.height/2-scale*0.7);
+        //                         frame=(frame+1)%200;
+        //                         p5.pop();
+        //
+        //                         self.finishButton(p5, scale, false);
+        //                     }
+        //                 })
+        //             }
+        //         }), game.getGame().state);
+        //     }break;
+        //     case CardActionOptions.LITTLEBOSS_IMMUNITY:{
+        //         let release:()=>void;
+        //         const littleBoss=sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
+        //             .find(v=>v.getCard()?.logicalCard.cardData.name === "og-015")
+        //             ?.getCard();
+        //         game.setState(new VGuiState(game, [game.state, game.getGame().state],{
+        //             onEnd:(self, type)=>{
+        //                 release();
+        //             },
+        //             init:(self)=>{
+        //                 const end = (save:boolean)=>{
+        //                     sendToServer(new CardAction({
+        //                         actionName:CardActionOptions.LITTLEBOSS_IMMUNITY,
+        //                         cardData:save
+        //                     }));
+        //                     self.end("finished");
+        //                 }
+        //                 game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
+        //                 const pos = littleBoss?.model.position;
+        //                 release=registerDrawCallback(0,(p5,scale)=>{
+        //                     self.twoButtons(p5,scale,{
+        //                         onClick:()=>end(true),
+        //                         text:"Save"
+        //                     },{
+        //                         onClick:()=>end(false),
+        //                         text:"Scare"
+        //                     });
+        //                     if(pos) particle(pos, new Vector3(Math.random(),Math.random(),Math.random()).sub(new Vector3(0.5,0.5,0.5)).multiplyScalar(4), 0.99,[
+        //                         {
+        //                             time: 0,
+        //                             size: 0,
+        //                             opacity: 0,
+        //                             color: whiteColor,
+        //                         },{
+        //                             time: 700+Math.random()*200,
+        //                             size: 8+Math.random()*3,
+        //                             opacity: 1,
+        //                             color: whiteColor,
+        //                         },{
+        //                             time: 1200+Math.random()*500,
+        //                             size: 3+Math.random(),
+        //                             opacity: 0,
+        //                             color: whiteColor,
+        //                         }
+        //                     ])
+        //                     self.infoText(p5,scale,"Chose whether to keep Little Boss on the field or let it be scared");
+        //                 })
+        //             }
+        //         }), game.getGame().state);
+        //     }break;
+        //     case CardActionOptions.COWGIRL_COYOTE_INCREASE:{
+        //         let drawCallback:()=>void;
+        //         let releases:(()=>void)[] = [];
+        //         const data = (event.data.cardData as COWGIRL_COYOTE_INCREASE).data;
+        //         if(!data) break;
+        //         const particleData = [
+        //             sideTernary(data.pos[1], game.fieldsA, game.fieldsB)[data.pos[0]-1]!.getCard()!.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3()),
+        //             sideTernary(data.otherPos![1], game.fieldsA, game.fieldsB)[data.otherPos![0]-1]!.getCard()!.getStatModel(data.stat)!.getWorldPosition(new Vector3()),
+        //         ] satisfies [Vector3, Vector3];
+        //         const cowgirlId = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
+        //             .find(field=>field.getCard()?.logicalCard.cardData.name === "og-035")?.getCard()?.logicalCard.id ?? -1;
+        //         game.setState(new VGuiState(game, [game.state, game.getGame().state], {
+        //             onEnd:(self)=>{
+        //                 drawCallback();
+        //                 for(const release of releases) release();
+        //
+        //                 for(const field of [...game.fieldsA, ...game.fieldsB])
+        //                     field.getCard()?.highlight(false, og029Highlight);
+        //             },
+        //             init: (self: VGuiState) => {
+        //                 game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
+        //
+        //                 const setTarget = (card:VisualCard)=>{
+        //                     selectedCard.highlight(false, og029Highlight);
+        //                     selectedCard=card;
+        //                     selectedCard.highlight(true, og029Highlight);
+        //                 }
+        //
+        //                 let selectedCard:VisualCard;
+        //                 for(const field of [...game.fieldsA, ...game.fieldsB]){
+        //                     const card = field.getCard();
+        //                     if(card !== undefined) {
+        //                         releases.push(field.addClickListener(() => {
+        //                             setTarget(card);
+        //                         }));
+        //
+        //                         if(field.which === data.pos[0] && field.getSide() === data.pos[1]){
+        //                             selectedCard = card;
+        //                             selectedCard.highlight(true, og029Highlight);
+        //                         }
+        //                     }
+        //                 }
+        //
+        //                 let selectedStat=getVictim(data.stat);
+        //                 drawCallback = registerDrawCallback(0, (p5, scale)=>{
+        //                     self.statButtons(p5, scale,
+        //                         (stat)=>selectedStat=stat,
+        //                         (stat)=>selectedStat === stat,
+        //                         (stat)=>"+2");
+        //                     self.twoButtons(p5, scale, {
+        //                         onClick:()=>{
+        //                             sendToServer(new CardAction({
+        //                                 actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
+        //                                 cardData:{data:{
+        //                                     stat:selectedStat!,
+        //                                     pos:[(sideTernary(selectedCard!.getSide(), game.fieldsA, game.fieldsB)
+        //                                         .map(field=>field.getCard())
+        //                                         .findIndex(card=>card?.logicalCard.id === selectedCard!.logicalCard.id) +1) as 1|2|3,
+        //                                         selectedCard!.getSide()]
+        //                                 }}
+        //                             })).onReply(eventReply().finally(()=>{
+        //                                 self.end("finished");
+        //                             }));
+        //                         },
+        //                         text:"Increase",
+        //                         disabled:selectedStat===undefined||selectedCard===undefined
+        //                     }, {
+        //                         onClick:()=> {
+        //                             sendToServer(new CardAction({
+        //                                 actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
+        //                                 cardData:{}
+        //                             })).onReply(eventReply().finally(()=>{
+        //                                 self.end("finished");
+        //                             }));
+        //                         },
+        //                         text:"Pass",
+        //                         disabled:false
+        //                     });
+        //                     self.infoText(p5, scale, "Select the card whose stat you want to increase and the stat you " +
+        //                         "want to increase by 2");
+        //
+        //                     particleArc(particleData[0], particleData[1],
+        //                         statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor),
+        //                         statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor));
+        //                 });
+        //             },
+        //         }), game.getGame().state);
+        //     }break;
+        //     case CardActionOptions.BROY_WEASLA_INCREASE:{
+        //         let drawCallback:()=>void;
+        //         let releases:(()=>void)[] = [];
+        //         const data = (event.data.cardData as BROY_WEASLA_INCREASE).data;
+        //         if(!data) break;
+        //         const particleData = [
+        //             sideTernary(data.pos[1], game.fieldsA, game.fieldsB)[data.pos[0]-1]!.getCard()!.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3()),
+        //             sideTernary(data.otherPos![1], game.fieldsA, game.fieldsB)[data.otherPos![0]-1]!.getCard()!.getStatModel(data.stat)!.getWorldPosition(new Vector3()),
+        //         ] satisfies [Vector3, Vector3];
+        //         const broyId = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB)
+        //             .find(field=>field.getCard()?.logicalCard.cardData.name === "og-029")?.getCard()?.logicalCard.id ?? -1;
+        //
+        //         game.setState(new VGuiState(game, [game.state, game.getGame().state], {
+        //             onEnd:(self)=>{
+        //                 drawCallback();
+        //                 console.log("brooo")
+        //                 for(const release of releases) release();
+        //
+        //                 for(const field of [...game.fieldsA, ...game.fieldsB])
+        //                     field.getCard()?.highlight(false, og029Highlight);
+        //             },
+        //             init: (self: VGuiState) => {
+        //                 game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
+        //
+        //                 const setTarget = (card:VisualCard)=>{
+        //                     selectedCard.highlight(false, og029Highlight);
+        //                     selectedCard=card;
+        //                     selectedCard.highlight(true, og029Highlight);
+        //                 }
+        //
+        //                 let selectedCard:VisualCard;
+        //                 for(const field of [...game.fieldsA, ...game.fieldsB]){
+        //                     const card = field.getCard();
+        //                     if(card !== undefined) {
+        //                         releases.push(field.addClickListener(() => {
+        //                             setTarget(card);
+        //                         }));
+        //
+        //                         if(field.which === data.pos[0] && field.getSide() === data.pos[1]){
+        //                             selectedCard = card;
+        //                             selectedCard.highlight(true, og029Highlight);
+        //                         }
+        //                     }
+        //                 }
+        //
+        //                 let selectedStat=data.stat;
+        //                 drawCallback = registerDrawCallback(0, (p5, scale)=>{
+        //                     self.statButtons(p5, scale,
+        //                         (stat)=>selectedStat=stat,
+        //                         (stat)=>selectedStat === stat,
+        //                         (stat)=>"+2");
+        //                     self.twoButtons(p5, scale, {
+        //                         onClick:()=>{
+        //                             sendToServer(new CardAction({
+        //                                 actionName:CardActionOptions.BROY_WEASLA_INCREASE,
+        //                                 cardData:{data:{
+        //                                     stat:selectedStat!,
+        //                                     pos:[(sideTernary(selectedCard!.getSide(), game.fieldsA, game.fieldsB)
+        //                                         .map(field=>field.getCard())
+        //                                         .findIndex(card=>card?.logicalCard.id === selectedCard!.logicalCard.id) +1) as 1|2|3,
+        //                                         selectedCard!.getSide()]
+        //                                 }}
+        //                             })).onReply(eventReply().finally(()=>{
+        //                                 self.end("finished");
+        //                             }));
+        //                         },
+        //                         text:"Increase",
+        //                         disabled:selectedStat===undefined||selectedCard===undefined
+        //                     }, {
+        //                         onClick:()=> {
+        //                             sendToServer(new CardAction({
+        //                                 actionName:CardActionOptions.BROY_WEASLA_INCREASE,
+        //                                 cardData:{}
+        //                             })).onReply(eventReply().finally(()=>{
+        //                                 self.end("finished");
+        //                             }));
+        //                         },
+        //                         text:"Pass",
+        //                         disabled:false
+        //                     });
+        //                     self.infoText(p5, scale, "Select the card whose stat you want to increase and the stat you " +
+        //                         "want to increase by 2");
+        //
+        //                     particleArc(particleData[0], particleData[1],
+        //                         statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor),
+        //                         statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor));
+        //                 });
+        //             },
+        //         }), game.getGame().state);
+        //     }break;
+        //     case CardActionOptions.NOBLE_RETARGET_REQUEST:{
+        //         let release:()=>void;
+        //         const data = (event.data.cardData as NOBLE_RETARGET_REQUEST);
+        //         const scared = sideTernary(data.scared[1], game.fieldsA, game.fieldsB)[data.scared[0]-1]?.getCard();
+        //         const scarer = sideTernary(data.scarer![1], game.fieldsA, game.fieldsB)[data.scarer![0]-1]?.getCard();
+        //         const noble = sideTernary(game.getMySide(), game.fieldsA, game.fieldsB).find(f=>f.getCard()?.logicalCard.cardData.name === "og-020")
+        //             ?.getCard();
+        //         const particleData = [
+        //             (data.stat === "card" ? scared?.model.getWorldPosition(new Vector3()) :
+        //                 scared?.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3())) ?? new Vector3(),
+        //             (data.stat === "card" ? scarer?.model.getWorldPosition(new Vector3()) :
+        //                 scarer?.getStatModel(data.stat)!.getWorldPosition(new Vector3())) ?? new Vector3(),
+        //             (data.stat === "card" ? noble?.model.getWorldPosition(new Vector3()) :
+        //                 noble?.getStatModel(getVictim(data.stat))!.getWorldPosition(new Vector3())) ?? new Vector3()
+        //         ] satisfies [Vector3, Vector3, Vector3];
+        //
+        //         game.setState(new VGuiState(game, [game.state,game.getGame().state], {
+        //             onEnd:(self,type)=>{
+        //                 release();
+        //                 sendToServer(new CardAction({
+        //                     actionName: CardActionOptions.NOBLE_SHOULD_RETARGET,
+        //                     cardData: type === "finished",
+        //                 }));
+        //             },
+        //             init:(self)=>{
+        //                 game.changeView(sideTernary(game.getMySide(), ViewType.FIELDS_A, ViewType.FIELDS_B));
+        //                 release=registerDrawCallback(0,(p5,scale)=>{
+        //                     self.twoButtons(p5,scale,{
+        //                         text:"Retarget",
+        //                         onClick:()=>self.end("finished")
+        //                     },{
+        //                         text:"Pass",
+        //                         onClick:()=>self.end("canceled")
+        //                     });
+        //                     self.infoText(p5,scale,"Chose whether to redirect the scare to Noble Rat or leave it as-is");
+        //
+        //                     particleArc(particleData[1], particleData[0],
+        //                         data.stat === "card" ? whiteColor : statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor),
+        //                         data.stat === "card" ? whiteColor : statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor));
+        //                     particleArc(particleData[1], particleData[2],
+        //                         data.stat === "card" ? whiteColor : statTernary(data.stat, redStatColor, blueStatColor, yellowStatColor),
+        //                         data.stat === "card" ? whiteColor : statTernary(getVictim(data.stat), redStatColor, blueStatColor, yellowStatColor));
+        //                 });
+        //             }
+        //         }), game.getGame().state);
+        //     }break;
+        // }
+        //
     }else if(event instanceof S2CDiscardAction){
         sideTernary(event.data.side!, game.runawayA, game.runawayB).addCard(game.elements.find(card=>
             VisualCard.getExactVisualCard(card)?.logicalCard.id === event.data.id) as VisualCard);

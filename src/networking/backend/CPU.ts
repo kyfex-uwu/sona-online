@@ -77,80 +77,82 @@ export default class CPU implements Client{
                 this.sentStartRequest=true;
             }
         }else if(event instanceof CardAction){
-            switch(event.data.actionName){
-                case CardActionOptions.DCW_GUESS:{
-                    const guesses = shuffled([1,2,3] as Level[]);
-                    guesses.splice(Math.floor(Math.random()*guesses.length),1);
-
-                    this.toServer(new CardAction({
-                        actionName: CardActionOptions.DCW_GUESS,
-                        cardData: guesses[0]!
-                    }));
-
-                    let finished=false;
-                    this.waitForEventer.waitFor(event=>event instanceof S2CClarifyCardEvent && event.data.justification === ClarificationJustification.DCW,
-                        ()=>{
-                            finished=true;
-                            return true;
-                        });
-                    this.waitForEventer.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
-                        ()=>{
-                            if(!finished) {
-                                this.toServer(new CardAction({
-                                    actionName: CardActionOptions.DCW_GUESS,
-                                    cardData: guesses[1]!
-                                }));
-                                this.waitForEventer.waitFor(event => event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
-                                    () => false);
-                            }
-                            return false;
-                        });
-                }break;
-                case CardActionOptions.FOXY_MAGICIAN_GUESS:{
-                    if((event.data.cardData as FOXY_MAGICIAN_GUESS) === undefined) {
-                        this.toServer(new CardAction({
-                            actionName: CardActionOptions.FOXY_MAGICIAN_GUESS,
-                            cardData: randFrom([1, 2, 3] as Level[])!
-                        }));
-                        // this.waitForEventer.waitFor(event => event instanceof CardAction && event.data.actionName === CardActionOptions.FOXY_MAGICIAN_GUESS,
-                        //     () => false);
-                    }
-                }break;
-                case CardActionOptions.LITTLEBOSS_IMMUNITY:{
-                    this.toServer(new CardAction({
-                        actionName:CardActionOptions.LITTLEBOSS_IMMUNITY,
-                        cardData:true
-                    }));
-                }break;
-                case CardActionOptions.COWGIRL_COYOTE_INCREASE:{
-                    const data = (event.data.cardData as COWGIRL_COYOTE_INCREASE).data;
-                    if(data)
-                        this.toServer(new CardAction({
-                            actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
-                            cardData:{data:{
-                                stat:getVictim(data.stat),
-                                pos:data.pos
-                            }}
-                        }));
-                }break;
-                case CardActionOptions.BROY_WEASLA_INCREASE:{
-                    const data = (event.data.cardData as BROY_WEASLA_INCREASE).data;
-                    if(data)
-                        this.toServer(new CardAction({
-                            actionName:CardActionOptions.BROY_WEASLA_INCREASE,
-                            cardData:{data:{
-                                stat:data.stat,
-                                pos:data.pos
-                            }}
-                        }));
-                }break;
-                case CardActionOptions.NOBLE_RETARGET_REQUEST:{
-                    this.toServer(new CardAction({
-                        actionName: CardActionOptions.NOBLE_SHOULD_RETARGET,
-                        cardData: true,
-                    }));
-                }break;
-            }
+            //
+            // switch(event.data.actionName){
+            //     case CardActionOptions.DCW_GUESS:{
+            //         const guesses = shuffled([1,2,3] as Level[]);
+            //         guesses.splice(Math.floor(Math.random()*guesses.length),1);
+            //
+            //         this.toServer(new CardAction({
+            //             actionName: CardActionOptions.DCW_GUESS,
+            //             cardData: guesses[0]!
+            //         }));
+            //
+            //         let finished=false;
+            //         this.waitForEventer.waitFor(event=>event instanceof S2CClarifyCardEvent && event.data.justification === ClarificationJustification.DCW,
+            //             ()=>{
+            //                 finished=true;
+            //                 return true;
+            //             });
+            //         this.waitForEventer.waitFor(event=>event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
+            //             ()=>{
+            //                 if(!finished) {
+            //                     this.toServer(new CardAction({
+            //                         actionName: CardActionOptions.DCW_GUESS,
+            //                         cardData: guesses[1]!
+            //                     }));
+            //                     this.waitForEventer.waitFor(event => event instanceof CardAction && event.data.actionName === CardActionOptions.DCW_GUESS,
+            //                         () => false);
+            //                 }
+            //                 return false;
+            //             });
+            //     }break;
+            //     case CardActionOptions.FOXY_MAGICIAN_GUESS:{
+            //         if((event.data.cardData as FOXY_MAGICIAN_GUESS) === undefined) {
+            //             this.toServer(new CardAction({
+            //                 actionName: CardActionOptions.FOXY_MAGICIAN_GUESS,
+            //                 cardData: randFrom([1, 2, 3] as Level[])!
+            //             }));
+            //             // this.waitForEventer.waitFor(event => event instanceof CardAction && event.data.actionName === CardActionOptions.FOXY_MAGICIAN_GUESS,
+            //             //     () => false);
+            //         }
+            //     }break;
+            //     case CardActionOptions.LITTLEBOSS_IMMUNITY:{
+            //         this.toServer(new CardAction({
+            //             actionName:CardActionOptions.LITTLEBOSS_IMMUNITY,
+            //             cardData:true
+            //         }));
+            //     }break;
+            //     case CardActionOptions.COWGIRL_COYOTE_INCREASE:{
+            //         const data = (event.data.cardData as COWGIRL_COYOTE_INCREASE).data;
+            //         if(data)
+            //             this.toServer(new CardAction({
+            //                 actionName:CardActionOptions.COWGIRL_COYOTE_INCREASE,
+            //                 cardData:{data:{
+            //                     stat:getVictim(data.stat),
+            //                     pos:data.pos
+            //                 }}
+            //             }));
+            //     }break;
+            //     case CardActionOptions.BROY_WEASLA_INCREASE:{
+            //         const data = (event.data.cardData as BROY_WEASLA_INCREASE).data;
+            //         if(data)
+            //             this.toServer(new CardAction({
+            //                 actionName:CardActionOptions.BROY_WEASLA_INCREASE,
+            //                 cardData:{data:{
+            //                     stat:data.stat,
+            //                     pos:data.pos
+            //                 }}
+            //             }));
+            //     }break;
+            //     case CardActionOptions.NOBLE_RETARGET_REQUEST:{
+            //         this.toServer(new CardAction({
+            //             actionName: CardActionOptions.NOBLE_SHOULD_RETARGET,
+            //             cardData: true,
+            //         }));
+            //     }break;
+            // }
+            //
         }
     }
     private readonly sendQueue:Event<any>[] = [];

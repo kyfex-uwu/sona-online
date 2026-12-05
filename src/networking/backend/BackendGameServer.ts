@@ -527,52 +527,52 @@ export function parseEvent(event:GameEvent<any>):processedEvent{
 
         let shouldClarify:Card|Card[]|undefined=undefined;
         let maybeJustfication:ClarificationJustification|undefined;
-        switch(event.data.justification){
-            case ClarificationJustification.BROWNIE:
-                const senderSide = game.player(Side.A) === event.sender ? Side.A : Side.B;
-                if(game.state instanceof TurnState &&
-                    (game.getMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE
-                        [senderSide])) === CardActionOptions.BROWNIE_DRAW &&
-                    sideTernary(senderSide, game.fieldsA, game.fieldsB)
-                        .find(card =>card?.cardData.name === "og-005")!==undefined) {
-
-                    shouldClarify = sideTernary(senderSide, game.deckA, game.deckB)
-                        .filter(card => card.cardData.level === 1 &&
-                            card.isAlwaysFree());
-                    console.log(shouldClarify)
-                }
-                break;
-            case ClarificationJustification.AMBER:
-                if(game.state instanceof TurnState &&
-                    event.sender === game.player(game.state.turn) &&
-                    sideTernary(game.state.turn, game.fieldsA, game.fieldsB)
-                        .find(card =>card !== undefined && card.cardData.name === "og-018")) {
-
-                    shouldClarify = sideTernary(game.state.turn, game.deckA, game.deckB)
-                        .slice(-2);
-                    game.setMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE[game.state.turn],
-                        CardActionOptions.AMBER_PICK);
-                }
-                break;
-            case ClarificationJustification.FURMAKER: {
-                if (game.state instanceof TurnState &&
-                    event.sender === game.player(game.state.turn) &&
-                    sideTernary(game.state.turn, game.fieldsA, game.fieldsB)
-                        .find(card => card !== undefined && card.cardData.name === "og-041")
-                        ?.id === event.data.id) {
-
-                    shouldClarify = sideTernary(game.state.turn, game.deckA, game.deckB);
-                    maybeJustfication = ClarificationJustification.FURMAKER;
-                    game.setMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE, CardActionOptions.FURMAKER_PICK);
-                }
-            }break;
-            case ClarificationJustification.FURMAKER_VISIBLE: {
-                const side = event.sender === game.player(Side.A) ? Side.A : Side.B;
-                if(sideTernary(side, game.fieldsB, game.fieldsA).some(card=>card?.cardData.name === "og-041"))
-                    shouldClarify = sideTernary(side, game.handB, game.handA);
-                else shouldClarify = [];//in case of slow clients
-            }break;
-        }
+        // switch(event.data.justification){
+        //     case ClarificationJustification.BROWNIE:
+        //         const senderSide = game.player(Side.A) === event.sender ? Side.A : Side.B;
+        //         if(game.state instanceof TurnState &&
+        //             (game.getMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE
+        //                 [senderSide])) === CardActionOptions.BROWNIE_DRAW &&
+        //             sideTernary(senderSide, game.fieldsA, game.fieldsB)
+        //                 .find(card =>card?.cardData.name === "og-005")!==undefined) {
+        //
+        //             shouldClarify = sideTernary(senderSide, game.deckA, game.deckB)
+        //                 .filter(card => card.cardData.level === 1 &&
+        //                     card.isAlwaysFree());
+        //             console.log(shouldClarify)
+        //         }
+        //         break;
+        //     case ClarificationJustification.AMBER:
+        //         if(game.state instanceof TurnState &&
+        //             event.sender === game.player(game.state.turn) &&
+        //             sideTernary(game.state.turn, game.fieldsA, game.fieldsB)
+        //                 .find(card =>card !== undefined && card.cardData.name === "og-018")) {
+        //
+        //             shouldClarify = sideTernary(game.state.turn, game.deckA, game.deckB)
+        //                 .slice(-2);
+        //             game.setMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE[game.state.turn],
+        //                 CardActionOptions.AMBER_PICK);
+        //         }
+        //         break;
+        //     case ClarificationJustification.FURMAKER: {
+        //         if (game.state instanceof TurnState &&
+        //             event.sender === game.player(game.state.turn) &&
+        //             sideTernary(game.state.turn, game.fieldsA, game.fieldsB)
+        //                 .find(card => card !== undefined && card.cardData.name === "og-041")
+        //                 ?.id === event.data.id) {
+        //
+        //             shouldClarify = sideTernary(game.state.turn, game.deckA, game.deckB);
+        //             maybeJustfication = ClarificationJustification.FURMAKER;
+        //             game.setMiscData(GameMiscDataStrings.NEXT_ACTION_SHOULD_BE, CardActionOptions.FURMAKER_PICK);
+        //         }
+        //     }break;
+        //     case ClarificationJustification.FURMAKER_VISIBLE: {
+        //         const side = event.sender === game.player(Side.A) ? Side.A : Side.B;
+        //         if(sideTernary(side, game.fieldsB, game.fieldsA).some(card=>card?.cardData.name === "og-041"))
+        //             shouldClarify = sideTernary(side, game.handB, game.handA);
+        //         else shouldClarify = [];//in case of slow clients
+        //     }break;
+        // }
 
         if(shouldClarify instanceof Card){
             event.sender?.send(new S2CClarifyCardEvent({
